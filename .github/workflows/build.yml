@@ -28,7 +28,14 @@ jobs:
           ls -la "$F"; echo "huella: $(cat "$F/huella" 2>/dev/null)"
           grep -v "0x000000" "$F/registro.txt" || true; security list-keychains -d user
           security find-identity -p codesigning "$F/firma.keychain-db" || true
-          bash .github/probar-firma.sh "$RUNNER_TEMP/prueba.app/Contents/MacOS/Upload-it"
+      - name: Probar la firma sin cambiar HOME
+        continue-on-error: true
+        run: |
+          bash .github/probar-firma.sh "$PWD/dist/Upload-it.app/Contents/MacOS/Upload-it"
+          rm -rf "$RUNNER_TEMP/p2.app"; cp -R dist/Upload-it.app "$RUNNER_TEMP/p2.app"
+          rm -rf "$HOME/Library/Application Support/Upload-it/firma"
+          bash app/firmar.sh "$RUNNER_TEMP/p2.app"; codesign -dvv "$RUNNER_TEMP/p2.app" 2>&1 | grep -E "Authority|Signature"
+          grep -v 0x000000 "$HOME/Library/Application Support/Upload-it/firma/registro.txt" | tail -3
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it
