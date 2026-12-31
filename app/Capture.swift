@@ -121,12 +121,12 @@ final class CaptureController: NSObject {
         }
         refreshLayoutButtons()
 
-        let size = ToolButton(title: Prefs.formatLabel + "  ⌄", target: self, action: #selector(formatPressed(_:)))
-        size.isBordered = false
-        size.contentTintColor = .white
-        size.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        size.toolTip = "Tamaño del vídeo"
-        formatButton = size
+        let sizeButton = ToolButton(title: Prefs.formatLabel + "  ⌄", target: self, action: #selector(formatPressed(_:)))
+        sizeButton.isBordered = false
+        sizeButton.contentTintColor = .white
+        sizeButton.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        sizeButton.toolTip = "Tamaño del vídeo"
+        formatButton = sizeButton
 
         let options = ToolButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
         options.isBordered = false
@@ -142,7 +142,7 @@ final class CaptureController: NSObject {
         record.translatesAutoresizingMaskIntoConstraints = false
         record.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
 
-        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), size, toolDivider(), options, record])
+        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), sizeButton, toolDivider(), options, record])
         stack.orientation = .horizontal
         stack.spacing = 10
         stack.alignment = .centerY
