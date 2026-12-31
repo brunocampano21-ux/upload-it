@@ -28,14 +28,7 @@ jobs:
           ls -la "$F"; echo "huella: $(cat "$F/huella" 2>/dev/null)"
           grep -v "0x000000" "$F/registro.txt" || true; security list-keychains -d user
           security find-identity -p codesigning "$F/firma.keychain-db" || true
-          H=$(cat "$F/huella"); KC="$F/firma.keychain-db"
-          security unlock-keychain -p "$(cat "$F/clave")" "$KC"
-          eval "OLD=($(security list-keychains -d user))"; security list-keychains -d user -s "$KC" "${OLD[@]}"
-          echo "--- A sin --keychain"; codesign --force -s "$H" "$RUNNER_TEMP/prueba.app" && codesign -dvv "$RUNNER_TEMP/prueba.app" 2>&1 | grep Authority
-          echo "--- B timestamp none"; codesign --force --timestamp=none --keychain "$KC" -s "$H" "$RUNNER_TEMP/prueba.app"
-          echo "--- C nombre"; codesign --force --timestamp=none -s "Upload-it (este Mac)" "$RUNNER_TEMP/prueba.app"
-          echo "--- D binario suelto"; cp "$RUNNER_TEMP/prueba.app/Contents/MacOS/Upload-it" "$RUNNER_TEMP/bin1"; codesign --force -s "$H" "$RUNNER_TEMP/bin1"
-          security dump-keychain "$KC" | grep -E "class|labl" | head
+          bash .github/probar-firma.sh "$RUNNER_TEMP/prueba.app/Contents/MacOS/Upload-it"
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it
