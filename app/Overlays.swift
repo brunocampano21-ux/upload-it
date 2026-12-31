@@ -82,8 +82,16 @@ final class SelectionView: NSView {
         }
     }
 
+    /// Clic sobre la mini barra: se le pasa a ella y no cuenta como selección.
+    var onToolbarClick: ((NSPoint) -> Bool)?
+
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if let f = toolbarFrame?(), f.contains(NSEvent.mouseLocation) {
+            drag = nil
+            _ = onToolbarClick?(NSEvent.mouseLocation)
+            return
+        }
         onBegin?()
         window?.makeKey()
         if let s = selection, let corner = corners(of: s).first(where: { hypot($0.x - p.x, $0.y - p.y) < 14 }) {
@@ -121,6 +129,7 @@ final class SelectionView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard drag != nil else { return }
         drag = nil
         onDragEnd?()
         if let s = selection, s.width < 40 || s.height < 40 { selection = nil }
@@ -235,7 +244,7 @@ final class FloatingPanel: NSPanel {
     init(size: NSSize) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
-        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 2)
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         ignoresMouseEvents = false
         acceptsMouseMovedEvents = true
         isOpaque = false

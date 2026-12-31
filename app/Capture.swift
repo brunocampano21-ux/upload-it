@@ -57,7 +57,7 @@ final class CaptureController: NSObject {
         let last = Prefs.lastZone
         for screen in NSScreen.screens {
             let w = KeyableWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-            w.level = .screenSaver
+            w.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
             w.isOpaque = false
             w.backgroundColor = .clear
             w.hasShadow = false
@@ -72,6 +72,7 @@ final class CaptureController: NSObject {
             v.onEscape = { [weak self] in self?.closeTool() }
             v.onDrag = { [weak self] p in self?.dodgeToolbar(cursor: p) }
             v.onDragEnd = { [weak self] in self?.setToolbarHidden(false) }
+            v.onToolbarClick = { [weak self] p in self?.clickToolbar(at: p) ?? false }
             v.toolbarFrame = { [weak self] in self?.toolbar?.isVisible == true && (self?.toolbar?.alphaValue ?? 0) > 0.5 ? self?.toolbar?.frame : nil }
             w.contentView = v
             w.setFrame(screen.frame, display: true)
@@ -161,6 +162,17 @@ final class CaptureController: NSObject {
         guard let f = active?.visibleFrame else { return }
         let s = panel.frame.size
         panel.setFrameOrigin(NSPoint(x: f.midX - s.width / 2, y: f.minY + 46))
+    }
+
+    /// Pulsa el botón de la mini barra que hay en ese punto de la pantalla.
+    private func clickToolbar(at screenPoint: NSPoint) -> Bool {
+        guard let t = toolbar, let content = t.contentView else { return false }
+        let inWindow = t.convertPoint(fromScreen: screenPoint)
+        var v = content.hitTest(content.superview?.convert(inWindow, from: nil) ?? inWindow)
+        while let view = v, !(view is NSButton) { v = view.superview }
+        guard let button = v as? NSButton else { return false }
+        button.performClick(nil)
+        return true
     }
 
     /// Si al arrastrar la zona el cursor pasa por la mini barra, la barra se desvanece; vuelve al alejarse o al soltar.
