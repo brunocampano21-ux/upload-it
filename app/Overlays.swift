@@ -10,7 +10,7 @@ final class KeyableWindow: NSWindow {
 final class SelectionView: NSView {
     var displayID: CGDirectDisplayID = CGMainDisplayID()
     var aspect: CGFloat = 9.0 / 16.0
-    var selection: NSRect? { didSet { needsDisplay = true; window?.invalidateCursorRects(for: self) } }
+    var selection: NSRect? { didSet { needsDisplay = true } }
     var onBegin: (() -> Void)?
     var onChange: (() -> Void)?
     var onEnter: (() -> Void)?
@@ -22,19 +22,25 @@ final class SelectionView: NSView {
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    override func resetCursorRects() {
-        // macOS lanza una excepción si el rectángulo está vacío o no es un número válido.
-        func add(_ r: NSRect, _ c: NSCursor) {
-            let r = r.standardized.intersection(bounds)
-            guard !r.isNull, !r.isEmpty, r.width.isFinite, r.height.isFinite, r.minX.isFinite, r.minY.isFinite else { return }
-            addCursorRect(r, cursor: c)
-        }
-        add(bounds, .crosshair)
-        if let s = selection, s.width > 24, s.height > 24 {
-            add(s.insetBy(dx: 10, dy: 10), .openHand)
-            for c in corners(of: s) { add(NSRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18), .crosshair) }
-        }
+    // El cursor se pone a mano (sin «cursor rects», que en macOS 27 cerraban la app).
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
     }
+
+    private func cursor(at p: NSPoint) -> NSCursor {
+        guard let s = selection, s.width > 24, s.height > 24 else { return .crosshair }
+        if corners(of: s).contains(where: { abs($0.x - p.x) < 10 && abs($0.y - p.y) < 10 }) { return .crosshair }
+        return s.insetBy(dx: 10, dy: 10).contains(p) ? .openHand : .crosshair
+    }
+
+    override func cursorUpdate(with event: NSEvent) { cursor(at: convert(event.locationInWindow, from: nil)).set() }
+    override func mouseMoved(with event: NSEvent) { cursor(at: convert(event.locationInWindow, from: nil)).set() }
 
     private func corners(of s: NSRect) -> [NSPoint] {
         [NSPoint(x: s.minX, y: s.minY), NSPoint(x: s.maxX, y: s.minY), NSPoint(x: s.minX, y: s.maxY), NSPoint(x: s.maxX, y: s.maxY)]
