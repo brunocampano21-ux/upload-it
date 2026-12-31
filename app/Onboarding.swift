@@ -176,7 +176,7 @@ final class OnboardingWindow {
             window = w
         }
         window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        activateApp()
     }
 
     private func finish() {

@@ -58,13 +58,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: ventanas
 
     func showPanel(path: String) {
+        capture.closeTool()
         if panel == nil { panel = MainWindowController() }
         panel?.show(path: path)
     }
 
     func hidePanel() { panel?.window?.orderOut(nil) }
 
-    func showSettings() { settings.show() }
+    // Lo que se abre encima de la zona de captura la cierra antes, para que no quede tapado.
+    func showSettings() { capture.closeTool(); settings.show() }
 
     func showOnboarding() {
         capture.closeTool()

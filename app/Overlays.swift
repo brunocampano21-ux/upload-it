@@ -70,6 +70,10 @@ final class SelectionView: NSView {
         NSColor(calibratedWhite: 0, alpha: 0.45).setFill()
         dim.fill()
         guard let s = selection else { return }
+        // Casi invisible, pero no del todo: si un píxel es 100 % transparente, macOS manda el clic a la ventana de debajo.
+        NSColor(calibratedWhite: 1, alpha: 0.004).setFill()
+        s.fill()
+        drawSize(of: s)
         let edge = NSBezierPath(rect: s.insetBy(dx: -0.5, dy: -0.5))
         edge.lineWidth = 1
         edge.setLineDash([5, 4], count: 2, phase: 0)
@@ -82,6 +86,20 @@ final class SelectionView: NSView {
         }
     }
 
+    /// Tamaño real de la zona, debajo del recuadro (como en las capturas de macOS).
+    private func drawSize(of s: NSRect) {
+        let scale = window?.backingScaleFactor ?? 2
+        let text = "\(Int(s.width * scale)) × \(Int(s.height * scale))" as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                                                    .foregroundColor: NSColor(white: 1, alpha: 0.9)]
+        let sz = text.size(withAttributes: attrs)
+        var box = NSRect(x: s.midX - sz.width / 2 - 7, y: s.minY - sz.height - 12, width: sz.width + 14, height: sz.height + 6)
+        if box.minY < 4 { box.origin.y = s.minY + 8 }
+        NSColor(calibratedWhite: 0, alpha: 0.55).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+        text.draw(at: NSPoint(x: box.minX + 7, y: box.minY + 3), withAttributes: attrs)
+    }
+
     /// Clic sobre la mini barra: se le pasa a ella y no cuenta como selección.
     var onToolbarClick: ((NSPoint) -> Bool)?
 
@@ -92,6 +110,8 @@ final class SelectionView: NSView {
             _ = onToolbarClick?(NSEvent.mouseLocation)
             return
         }
+        // Doble clic dentro del recuadro: empezar a grabar.
+        if event.clickCount == 2, let s = selection, s.contains(p) { onEnter?(); return }
         onBegin?()
         window?.makeKey()
         if let s = selection, let corner = corners(of: s).first(where: { hypot($0.x - p.x, $0.y - p.y) < 14 }) {
@@ -140,6 +160,19 @@ final class SelectionView: NSView {
         switch event.keyCode {
         case 53: onEscape?()
         case 36, 76: onEnter?()
+        case 123, 124, 125, 126:                       // flechas: mover el recuadro (con ⇧, de 10 en 10)
+            guard var s = selection else { return }
+            let step: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
+            switch event.keyCode {
+            case 123: s.origin.x -= step
+            case 124: s.origin.x += step
+            case 125: s.origin.y -= step
+            default: s.origin.y += step
+            }
+            s.origin.x = min(max(0, s.minX), bounds.width - s.width)
+            s.origin.y = min(max(0, s.minY), bounds.height - s.height)
+            selection = s
+            onChange?()
         default: super.keyDown(with: event)
         }
     }

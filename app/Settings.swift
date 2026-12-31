@@ -149,6 +149,6 @@ final class SettingsWindow {
             window = w
         }
         window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        activateApp()
     }
 }

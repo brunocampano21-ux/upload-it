@@ -46,7 +46,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     func show(path: String) {
         pending = path
         window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        activateApp()
         if let b = base {
             let target = b.appendingPathComponent(path)
             if web.url?.path != target.path { web.load(URLRequest(url: target)) }

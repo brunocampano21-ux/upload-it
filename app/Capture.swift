@@ -36,8 +36,7 @@ final class CaptureController: NSObject {
         state = .choosing
         layout = Prefs.layout
         AppDelegate.shared?.hidePanel()
-        focusAbleton()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.buildTool() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.buildTool() }
     }
 
     func closeTool() {
@@ -63,6 +62,8 @@ final class CaptureController: NSObject {
             w.hasShadow = false
             w.isReleasedWhenClosed = false
             w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            w.ignoresMouseEvents = false          // que ningún clic se escape a la ventana de debajo
+            w.acceptsMouseMovedEvents = true
             let v = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
             v.displayID = screen.displayID
             v.aspect = aspect
@@ -281,8 +282,9 @@ final class CaptureController: NSObject {
     // MARK: grabar
 
     func record() {
-        guard state == .choosing, let sel = overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
-              let screen = sel.window.screen else { return }
+        guard state == .choosing else { return }
+        guard let sel = overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
+              let screen = sel.window.screen else { NSSound.beep(); return }
         let b = sel.view.bounds
         let crop = CGRect(x: s.minX / b.width, y: (b.height - s.maxY) / b.height, width: s.width / b.width, height: s.height / b.height)
         let id = sel.view.displayID
