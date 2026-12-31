@@ -15,6 +15,11 @@ final class SelectionView: NSView {
     var onChange: (() -> Void)?
     var onEnter: (() -> Void)?
     var onEscape: (() -> Void)?
+    /// Mientras se arrastra (posición en pantalla) y al soltar: para esconder la mini barra si estorba.
+    var onDrag: ((NSPoint) -> Void)?
+    var onDragEnd: (() -> Void)?
+    /// Zona de la mini barra en pantalla: encima de ella el cursor es la flecha normal.
+    var toolbarFrame: (() -> NSRect?)?
 
     private enum Drag { case create(NSPoint), move(NSPoint), resize(anchor: NSPoint) }
     private var drag: Drag?
@@ -34,6 +39,7 @@ final class SelectionView: NSView {
     }
 
     private func cursor(at p: NSPoint) -> NSCursor {
+        if drag == nil, let f = toolbarFrame?(), f.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) { return .arrow }
         guard let s = selection, s.width > 24, s.height > 24 else { return .crosshair }
         if corners(of: s).contains(where: { abs($0.x - p.x) < 10 && abs($0.y - p.y) < 10 }) { return .crosshair }
         return s.insetBy(dx: 10, dy: 10).contains(p) ? .openHand : .crosshair
@@ -93,6 +99,7 @@ final class SelectionView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        onDrag?(NSEvent.mouseLocation)
         let W = bounds.width, H = bounds.height
         switch drag {
         case .move(let o)?:
@@ -115,6 +122,7 @@ final class SelectionView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         drag = nil
+        onDragEnd?()
         if let s = selection, s.width < 40 || s.height < 40 { selection = nil }
         onChange?()
     }
@@ -227,7 +235,9 @@ final class FloatingPanel: NSPanel {
     init(size: NSSize) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
-        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 2)
+        ignoresMouseEvents = false
+        acceptsMouseMovedEvents = true
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -239,8 +249,28 @@ final class FloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
+/// Botón que responde al primer clic aunque la app no esté al frente (si no, el clic se pierde en la mini barra).
+final class ToolButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// Fondo de la mini barra: también acepta el primer clic.
+final class HUDView: NSVisualEffectView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    private var area: NSTrackingArea?
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let a = area { removeTrackingArea(a) }
+        let a = NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(a); area = a
+    }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseEntered(with event: NSEvent) { NSCursor.arrow.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.arrow.set() }
+}
+
 func hudBackground(radius: CGFloat) -> NSVisualEffectView {
-    let v = NSVisualEffectView()
+    let v = HUDView()
     v.material = .hudWindow
     v.blendingMode = .behindWindow
     v.state = .active

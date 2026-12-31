@@ -45,6 +45,7 @@ final class CaptureController: NSObject {
         overlays.removeAll()
         toolbar?.orderOut(nil)
         toolbar = nil
+        toolbarHidden = false
         if state == .choosing { state = .idle }
     }
 
@@ -69,6 +70,9 @@ final class CaptureController: NSObject {
             v.onChange = { [weak self] in self?.placeToolbar() }
             v.onEnter = { [weak self] in self?.record() }
             v.onEscape = { [weak self] in self?.closeTool() }
+            v.onDrag = { [weak self] p in self?.dodgeToolbar(cursor: p) }
+            v.onDragEnd = { [weak self] in self?.setToolbarHidden(false) }
+            v.toolbarFrame = { [weak self] in self?.toolbar?.isVisible == true && (self?.toolbar?.alphaValue ?? 0) > 0.5 ? self?.toolbar?.frame : nil }
             w.contentView = v
             w.setFrame(screen.frame, display: true)
             overlays.append((w, v))
@@ -87,20 +91,21 @@ final class CaptureController: NSObject {
         }
         overlays.forEach { $0.window.orderFrontRegardless() }
         buildToolbar()
-        NSApp.activate(ignoringOtherApps: true)
+        activateApp()
         target?.window.makeKey()
+        toolbar?.orderFrontRegardless()
         target?.window.makeFirstResponder(target?.view)
     }
 
     private func buildToolbar() {
-        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Cerrar") ?? NSImage(),
+        let close = ToolButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Cerrar") ?? NSImage(),
                              target: self, action: #selector(closePressed))
         close.isBordered = false
         close.contentTintColor = NSColor(white: 1, alpha: 0.55)
         close.toolTip = "Cerrar (Esc)"
 
         layoutButtons = Prefs.layouts.map { item in
-            let b = NSButton(image: ToolIcons.layout(item.0), target: self, action: #selector(layoutPressed(_:)))
+            let b = ToolButton(image: ToolIcons.layout(item.0), target: self, action: #selector(layoutPressed(_:)))
             b.isBordered = false
             b.identifier = NSUserInterfaceItemIdentifier(item.0)
             b.toolTip = item.1
@@ -113,14 +118,14 @@ final class CaptureController: NSObject {
         }
         refreshLayoutButtons()
 
-        let options = NSButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
+        let options = ToolButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
         options.isBordered = false
         options.contentTintColor = .white
         options.font = .systemFont(ofSize: 13, weight: .medium)
         optionsButton = options
         refreshOptionsTitle()
 
-        let record = NSButton(title: "Grabar", target: self, action: #selector(recordPressed))
+        let record = ToolButton(title: "Grabar", target: self, action: #selector(recordPressed))
         record.bezelStyle = .rounded
         record.bezelColor = .controlAccentColor
         record.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -156,6 +161,23 @@ final class CaptureController: NSObject {
         guard let f = active?.visibleFrame else { return }
         let s = panel.frame.size
         panel.setFrameOrigin(NSPoint(x: f.midX - s.width / 2, y: f.minY + 46))
+    }
+
+    /// Si al arrastrar la zona el cursor pasa por la mini barra, la barra se desvanece; vuelve al alejarse o al soltar.
+    private var toolbarHidden = false
+    private func dodgeToolbar(cursor p: NSPoint) {
+        guard let f = toolbar?.frame else { return }
+        setToolbarHidden(f.insetBy(dx: -30, dy: -30).contains(p))
+    }
+
+    private func setToolbarHidden(_ hide: Bool) {
+        guard let t = toolbar, hide != toolbarHidden else { return }
+        toolbarHidden = hide
+        t.ignoresMouseEvents = hide
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = hide ? 0.18 : 0.25
+            t.animator().alphaValue = hide ? 0 : 1
+        }
     }
 
     private func refreshLayoutButtons() {
@@ -308,7 +330,7 @@ final class CaptureController: NSObject {
         time.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
         time.textColor = .white
         pillTime = time
-        let stop = NSButton(title: "Parar", target: self, action: #selector(stopPressed))
+        let stop = ToolButton(title: "Parar", target: self, action: #selector(stopPressed))
         stop.bezelStyle = .rounded
         stop.font = .systemFont(ofSize: 13, weight: .semibold)
         let stack = NSStackView(views: [dot, time, stop])
@@ -374,7 +396,7 @@ final class CaptureController: NSObject {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = text
-        NSApp.activate(ignoringOtherApps: true)
+        activateApp()
         a.runModal()
     }
 }

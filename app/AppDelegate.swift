@@ -160,3 +160,10 @@ func focusAbleton() -> Bool {
     live.activate(options: [.activateAllWindows])
     return true
 }
+
+/// Trae Upload-it al frente (la forma antigua ya no siempre funciona en macOS nuevos).
+@MainActor
+func activateApp() {
+    NSRunningApplication.current.activate(options: [.activateAllWindows])
+    NSApp.activate()
+}
