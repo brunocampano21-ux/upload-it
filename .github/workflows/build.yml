@@ -24,6 +24,7 @@ jobs:
           bash app/firmar.sh "$RUNNER_TEMP/prueba.app"
           codesign -dvv "$RUNNER_TEMP/prueba.app" 2>&1 | grep -E "Authority|Signature"
           codesign -d -r- "$RUNNER_TEMP/prueba.app"
+          cat "$HOME/Library/Application Support/Upload-it/firma/registro.txt" || true
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it

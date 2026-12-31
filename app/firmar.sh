@@ -6,9 +6,11 @@ APP="$1"
 DIR="$HOME/Library/Application Support/Upload-it/firma"
 KC="$DIR/firma.keychain-db"
 mkdir -p "$DIR" && chmod 700 "$DIR"
+LOG="$DIR/registro.txt"
+SSL=/usr/bin/openssl   # el de macOS: sus .p12 los entiende el llavero
 if [ ! -f "$KC" ] || [ ! -f "$DIR/huella" ]; then
   rm -f "$KC" "$DIR"/*
-  PW=$(openssl rand -hex 16); echo -n "$PW" > "$DIR/clave"; chmod 600 "$DIR/clave"
+  PW=$("$SSL" rand -hex 16); echo -n "$PW" > "$DIR/clave"; chmod 600 "$DIR/clave"
   cat > "$DIR/c.cnf" <<'CNF'
 [req]
 distinguished_name=dn
@@ -21,17 +23,17 @@ basicConstraints=critical,CA:false
 keyUsage=critical,digitalSignature
 extendedKeyUsage=critical,codeSigning
 CNF
-  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 7300 -config "$DIR/c.cnf" >/dev/null 2>&1 &&
-  openssl pkcs12 -export -inkey "$DIR/k.pem" -in "$DIR/c.pem" -out "$DIR/f.p12" -passout pass:"$PW" >/dev/null 2>&1 &&
-  security create-keychain -p "$PW" "$KC" >/dev/null 2>&1 &&
-  security set-keychain-settings "$KC" &&
-  security import "$DIR/f.p12" -k "$KC" -P "$PW" -T /usr/bin/codesign >/dev/null 2>&1 &&
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" >/dev/null 2>&1 &&
-  openssl x509 -in "$DIR/c.pem" -noout -fingerprint -sha1 | sed 's/.*=//;s/://g' > "$DIR/huella"
+  "$SSL" req -x509 -newkey rsa:2048 -nodes -keyout "$DIR/k.pem" -out "$DIR/c.pem" -days 7300 -config "$DIR/c.cnf" >>"$LOG" 2>&1 &&
+  "$SSL" pkcs12 -export -inkey "$DIR/k.pem" -in "$DIR/c.pem" -out "$DIR/f.p12" -passout pass:"$PW" >>"$LOG" 2>&1 &&
+  security create-keychain -p "$PW" "$KC" >>"$LOG" 2>&1 &&
+  security set-keychain-settings "$KC" >>"$LOG" 2>&1 &&
+  security import "$DIR/f.p12" -k "$KC" -P "$PW" -T /usr/bin/codesign >>"$LOG" 2>&1 &&
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" >>"$LOG" 2>&1 &&
+  "$SSL" x509 -in "$DIR/c.pem" -noout -fingerprint -sha1 | sed 's/.*=//;s/://g' > "$DIR/huella"
   rm -f "$DIR/k.pem" "$DIR/f.p12" "$DIR/c.cnf"
 fi
 if [ -s "$DIR/huella" ]; then
   security unlock-keychain -p "$(cat "$DIR/clave")" "$KC" 2>/dev/null
-  if codesign --force --deep --keychain "$KC" -s "$(cat "$DIR/huella")" "$APP" 2>/dev/null; then exit 0; fi
+  if codesign --force --deep --keychain "$KC" -s "$(cat "$DIR/huella")" "$APP" >>"$LOG" 2>&1; then exit 0; fi
 fi
 codesign --force --deep -s - "$APP"   # si algo falla, firma normal
