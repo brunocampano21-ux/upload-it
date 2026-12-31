@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -11,8 +14,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compilar
         run: bash build.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it
           path: dist/Upload-it.zip
           retention-days: 30
+      - name: Publicar la versión
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" dist/Upload-it.zip --title "Upload-it $TAG" --notes "Versión compilada automáticamente." --latest

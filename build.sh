@@ -16,6 +16,10 @@ for ARCH in arm64 x86_64; do
 done
 lipo -create -output "$APP/Contents/MacOS/Upload-it" dist/Upload-it-arm64 dist/Upload-it-x86_64
 cp app/Info.plist "$APP/Contents/Info.plist"
+if [ -n "${BUILD_NUMBER:-}" ]; then
+  plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$APP/Contents/Info.plist"
+  plutil -replace CFBundleShortVersionString -string "1.0.$BUILD_NUMBER" "$APP/Contents/Info.plist"
+fi
 
 # Icono
 ICONSET=dist/AppIcon.iconset
