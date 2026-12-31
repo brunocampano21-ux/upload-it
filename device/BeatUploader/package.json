@@ -1,0 +1,10 @@
+{
+  "name": "beat-uploader",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dispositivo de Max for Live: crea un vídeo (imagen + beat) y lo sube a YouTube",
+  "main": "server.js",
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  }
+}

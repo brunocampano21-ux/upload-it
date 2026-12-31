@@ -1,0 +1,18 @@
+name: Compilar Upload-it
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Upload-it
+          path: dist/Upload-it.zip
+          retention-days: 30

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Upload-it</string>
+    <key>CFBundleDisplayName</key><string>Upload-it</string>
+    <key>CFBundleIdentifier</key><string>com.brunocampano.uploadit</string>
+    <key>CFBundleExecutable</key><string>Upload-it</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleDevelopmentRegion</key><string>es</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+    <key>NSCameraUsageDescription</key><string>Upload-it usa la cámara para ponerte encima de tus clips.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Upload-it puede usar el micrófono en la vista previa de los clips.</string>
+    <key>NSHumanReadableCopyright</key><string>Upload-it · Bruno Campano</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key><true/>
+    </dict>
+</dict>
+</plist>

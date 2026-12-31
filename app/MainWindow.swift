@@ -1,0 +1,188 @@
+import AppKit
+import WebKit
+
+@MainActor
+final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    private var web: WKWebView!
+    private var bridge: Bridge!
+    private var base: URL?
+    private var retry: Timer?
+    private var lastDownload: URL?
+
+    init() {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 940),
+                         styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                         backing: .buffered, defer: false)
+        w.title = "Upload-it"
+        w.titlebarAppearsTransparent = true
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1)
+        w.minSize = NSSize(width: 960, height: 660)
+        w.center()
+        w.setFrameAutosaveName("UploadItMain")
+        super.init(window: w)
+
+        let config = WKWebViewConfiguration()
+        let ucc = WKUserContentController()
+        bridge = Bridge(window: self)
+        ucc.addScriptMessageHandler(bridge, contentWorld: .page, name: "uploadit")
+        config.userContentController = ucc
+        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        config.mediaTypesRequiringUserActionForPlayback = []
+
+        web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.underPageBackgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1)
+        w.contentView = web
+        connect()
+    }
+
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+
+    func reload() { if base == nil { connect() } else { web.reload() } }
+
+    /// Vuelve a mostrar la ventana delante (tras elegir zona o grabar).
+    func bringBack() {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // MARK: conexión con el dispositivo de Ableton
+
+    private func connect() {
+        retry?.invalidate()
+        Task { @MainActor in
+            if let url = await Self.findServer() {
+                self.base = url
+                self.web.load(URLRequest(url: url))
+            } else {
+                self.base = nil
+                self.web.loadHTMLString(Self.waitingPage, baseURL: nil)
+                self.retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+                    Task { @MainActor in self?.connect() }
+                }
+            }
+        }
+    }
+
+    /// Busca el servidor del dispositivo (normalmente en el puerto 7777).
+    static func findServer() async -> URL? {
+        for port in 7777...7786 {
+            guard let url = URL(string: "http://localhost:\(port)/api/clip/state") else { continue }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 0.8
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               (resp as? HTTPURLResponse)?.statusCode == 200,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               json["inAbleton"] != nil {
+                return URL(string: "http://localhost:\(port)/")
+            }
+        }
+        return nil
+    }
+
+    static let waitingPage = """
+    <!doctype html><html lang="es"><meta charset="utf-8"><style>
+    html,body{margin:0;height:100%;background:#0f0f0f;color:#f1f1f1;font:15px -apple-system,system-ui,sans-serif}
+    body{display:grid;place-items:center;text-align:center}
+    .c{max-width:440px;padding:24px} h1{font-size:24px;margin:0 0 10px}
+    p{color:#aaa;line-height:1.5;margin:0} .d{width:8px;height:8px;border-radius:50%;background:#3ea6ff;margin:22px auto 0;animation:p 1.2s infinite}
+    @keyframes p{50%{opacity:.25}}
+    </style><div class="c"><h1>Abre Ableton</h1>
+    <p>Upload-it se conecta con el dispositivo que tienes en el Master. Abre tu proyecto en Ableton y esta ventana se pondrá en marcha sola.</p>
+    <div class="d"></div></div></html>
+    """
+
+    // MARK: navegación
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url else { decisionHandler(.allow); return }
+        if action.shouldPerformDownload { decisionHandler(.download); return }
+        let local = url.host == "localhost" || url.host == "127.0.0.1"
+        if ["about", "data", "blob"].contains(url.scheme ?? "") { decisionHandler(.allow); return }
+        // Google no deja iniciar sesión dentro de apps: la conexión con YouTube se hace en el navegador.
+        if local && url.path == "/auth" { NSWorkspace.shared.open(url); decisionHandler(.cancel); return }
+        if local { decisionHandler(.allow); return }
+        NSWorkspace.shared.open(url)
+        decisionHandler(.cancel)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+        if let r = response.response as? HTTPURLResponse,
+           let cd = r.value(forHTTPHeaderField: "Content-Disposition"), cd.contains("attachment") {
+            decisionHandler(.download)
+        } else {
+            decisionHandler(.allow)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        base = nil
+        connect()
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+    // MARK: descargas («Descargar MP4»)
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String,
+                  completionHandler: @escaping @MainActor (URL?) -> Void) {
+        let dir = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let name = suggestedFilename as NSString
+        var url = dir.appendingPathComponent(suggestedFilename)
+        var i = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = dir.appendingPathComponent("\(name.deletingPathExtension) \(i).\(name.pathExtension)")
+            i += 1
+        }
+        lastDownload = url
+        completionHandler(url)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        if let u = lastDownload { NSWorkspace.shared.activateFileViewerSelecting([u]) }
+    }
+
+    // MARK: diálogos, archivos, enlaces nuevos y permisos
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let u = action.request.url { NSWorkspace.shared.open(u) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        a.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
+        let a = NSAlert()
+        a.messageText = message
+        a.addButton(withTitle: "Aceptar")
+        a.addButton(withTitle: "Cancelar")
+        completionHandler(a.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = parameters.allowsMultipleSelection
+        p.canChooseDirectories = false
+        p.begin { r in completionHandler(r == .OK ? p.urls : nil) }
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+        decisionHandler(.grant)
+    }
+}

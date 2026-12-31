@@ -1,0 +1,181 @@
+UPLOAD-IT v3 · Dispositivo de Max for Live para subir beats
+===========================================================
+
+Qué hace
+--------
+Lo pones el último en la pista Master (no toca el sonido). Desde ahí puede
+grabar lo que suena, juntarlo con tu portada en un vídeo y subirlo a tu canal.
+
+  1. Crea un vídeo 1920x1080 con tu imagen y el beat (fondo desenfocado o negro).
+  2. Lo sube a tu canal con el título, la descripción y las etiquetas.
+  3. Pone la imagen como miniatura y lo añade a una lista (si lo eliges).
+
+El MP4 también se guarda en  Música › Upload-it.
+
+
+EL DÍA A DÍA
+------------
+La primera vez (o cuando quieras cambiar algo), pulsa «Panel» y deja puestos:
+  · la portada (se recuerda para las siguientes subidas),
+  · el título con {nombre}, por ejemplo:  FREE Baby bartier type beat "{nombre}"
+  · la descripción, las etiquetas, el fondo y la visibilidad.
+Todo eso se guarda solo.
+
+Después, para cada beat:
+  1. Escribe el nombre en el dispositivo.
+  2. Pulsa «● Grabar» y dale al play en Ableton.
+  3. Cuando acabe el beat, pulsa «■ Parar». El silencio del principio y del
+     final se recorta solo.
+  4. Pulsa «Subir». El dispositivo muestra el progreso y, al final, el enlace.
+
+Si prefieres exportar (es más rápido que grabar en tiempo real), exporta el WAV
+con Cmd+Mayús+R, pulsa «Panel» y arrástralo a «Audio del beat».
+
+Importante: el dispositivo tiene que ir el ÚLTIMO en el Master, después del
+limitador, para grabar el sonido final. Lo que grabe es exactamente lo que
+sale por el Master, así que baja o silencia el metrónomo y lo que no quieras.
+
+
+EL PANEL COMO APP
+-----------------
+La primera vez que pulses «Panel», se abre en una ventana propia, sin pestañas
+ni barra de direcciones. Arriba verás «Instalar como app»: púlsalo y acepta.
+Desde entonces Upload-it es una app más del Mac, con su icono en el Dock y
+en Launchpad, y el botón «Panel» del dispositivo abre esa app.
+(Necesita Google Chrome instalado. Si no lo tienes, se abre en tu navegador.)
+
+
+CLIP VERTICAL (Reels, Shorts y TikTok)  · nuevo en la v3
+----------------------------------------
+Graba un trozo de tu pantalla con tu cámara encima mientras suena el beat, y lo
+publica en vertical (1080 x 1920).
+
+  1. Pulsa «Panel» en el dispositivo y arriba elige «Clip vertical».
+  2. «Elegir pantalla»: el navegador te pide qué pantalla compartir.
+     La primera vez, macOS pedirá permiso de «Grabación de pantalla» para el
+     navegador (Ajustes del Sistema › Privacidad y seguridad). Dáselo y recarga.
+  3. Ableton pasa al frente y la pantalla se oscurece, como con Mayús+Cmd+5:
+     arrastra el recuadro sobre la parte de Ableton que quieres que salga y
+     suelta. Esc cancela. Puedes repetirlo con «Seleccionar zona» o ajustar el
+     recuadro a mano en el panel.
+  4. Elige formato: «Cámara encima» (tu cara en una esquina), «Cámara arriba»
+     (mitad y mitad) o «Solo pantalla».
+  5. Sonido: «Máster» graba limpio lo que sale de Ableton (recomendado).
+  6. Pulsa «Grabar». Ableton pasa al frente, tu zona queda marcada con un borde
+     rojo (el borde no sale en el vídeo) y la cuenta atrás aparece encima.
+     Al llegar a cero ya está grabando: dale al play.
+  7. Para terminar pulsa «■ Parar» en el dispositivo de Ableton (o «Parar» en
+     el panel). Se monta el vídeo y lo ves en el panel.
+  8. Elige dónde va (Instagram, YouTube Shorts, TikTok, guardar), escribe el
+     texto y pulsa «Publicar». Si la toma no te gusta, «Grabar otra vez».
+
+Notas:
+  · Puedes usar el iPhone como cámara: aparece en la lista si está cerca del Mac.
+  · YouTube Shorts usa la misma conexión que el vídeo largo (privado hasta que
+    Google verifique tu app, igual que antes).
+  · TikTok no deja publicar desde apps sin revisión: el clip se guarda y se abre
+    en Finder para que lo pases al iPhone por AirDrop y lo subas desde TikTok.
+
+
+CONECTAR INSTAGRAM (una sola vez, unos 15 minutos)
+--------------------------------------------------
+Instagram solo deja publicar Reels desde una app si la cuenta es profesional y
+está unida a una página de Facebook. Todo es gratis.
+
+1. Instagram › Configuración › Tipo de cuenta y herramientas ›
+   Cambiar a cuenta profesional › Creador.
+2. Crea una página de Facebook (puede llamarse como tu nombre de productor) y
+   vincúlala: en Instagram, Editar perfil › Página › Conectar.
+3. Entra en  https://developers.facebook.com  con tu cuenta de Facebook:
+   Mis apps › Crear app › elige «Otro» y tipo «Empresa». Llámala Upload-it.
+4. En la app: Añadir producto › Instagram › «Configuración de la API con inicio
+   de sesión de Facebook».
+5. Configuración de la app › Básica: copia el «Identificador de la app» y la
+   «Clave secreta de la app» (pulsa Mostrar).
+6. Herramientas › Explorador de la API Graph:
+     · Arriba a la derecha elige tu app «Upload-it».
+     · En permisos añade: instagram_basic, instagram_content_publish,
+       pages_show_list, pages_read_engagement, business_management
+     · Pulsa «Generate Access Token», entra y marca tu página y tu Instagram.
+     · Copia el token que aparece.
+7. En el panel, pestaña Clip vertical › botón «Instagram» de arriba: pega el
+   ID, la clave secreta y el token › Conectar.
+
+El panel cambia ese token por uno que no caduca, así que no tienes que repetirlo.
+Si Meta cambia algún nombre de menú, mándame una captura y lo vemos.
+
+
+INSTALACIÓN / ACTUALIZACIÓN
+---------------------------
+1. Pon la carpeta «BeatUploader» entera en tu User Library:
+     Música › Ableton › User Library › Presets › Audio Effects › Max Audio Effect
+   Si ya tenías la versión anterior, sustituye la carpeta entera por esta y
+   vuelve a abrir tu proyecto (o quita y pon el dispositivo) para que cargue.
+   Tu conexión con YouTube no se pierde: está guardada aparte, en tu Mac.
+   «Beat Uploader.amxd», «server.js», «package.json» y la carpeta «panel»
+   tienen que estar siempre juntos.
+
+2. En Ableton, quita el dispositivo antiguo del Master y arrastra el nuevo
+   «Beat Uploader.amxd» al final de la cadena del Master.
+
+3. Si el dispositivo dice «Listo», ya está. Si pide «Instalar», pulsa ese
+   botón (necesita internet y tarda 1-2 minutos).
+
+
+CREAR TU LLAVE DE GOOGLE (una sola vez, unos 10 minutos)
+--------------------------------------------------------
+YouTube solo deja subir vídeos automáticamente con una llave propia. Es gratis.
+
+1. Entra en  https://console.cloud.google.com  con la cuenta de tu canal.
+2. Arriba, crea un proyecto nuevo. Llámalo, por ejemplo, «Upload-it».
+3. Menú › APIs y servicios › Biblioteca › busca «YouTube Data API v3» › Habilitar.
+4. Menú › Google Auth Platform (o «Pantalla de consentimiento de OAuth») ›
+   Comenzar:
+     · Nombre de la app: Upload-it · Correo de asistencia: el tuyo
+     · Público: Externo · Correo de contacto: el tuyo › Crear
+5. En «Público» (Audience) › Usuarios de prueba › añade tu Gmail.
+6. En «Clientes» (Clients) › Crear cliente:
+     · Tipo de aplicación: «App de escritorio» › Crear
+     · Pulsa «Descargar JSON».
+7. En el panel, arrastra ese JSON a «Añade tu archivo client_secret.json» y
+   pulsa «Conectar con YouTube». Elige tu cuenta. Si Google avisa de que la app
+   no está verificada, pulsa «Continuar» (es tu propia app).
+
+Para que no tengas que reconectar cada 7 días:
+   En «Público», pulsa «Publicar app». Al conectar verás un aviso de app no
+   verificada: Configuración avanzada › Ir a Upload-it.
+
+
+COSAS QUE DEBES SABER
+---------------------
+· La grabación es en tiempo real: un beat de 3 minutos tarda 3 minutos.
+
+· Mientras tu proyecto de Google no pase la revisión de YouTube, los vídeos
+  subidos así quedan en PRIVADO aunque elijas Público. Luego lo cambias en
+  YouTube Studio con un clic (el panel te da el botón directo).
+
+· La miniatura personalizada solo funciona si tu canal está verificado por
+  teléfono (youtube.com/verify). Si no, YouTube usa un fotograma del vídeo,
+  que es tu misma imagen, así que se ve igual.
+
+· La cuota gratuita de la API da para varias subidas al día.
+
+· Tus claves, la portada y los detalles se guardan solo en tu Mac, en
+  ~/Library/Application Support/BeatUploader
+  Para desconectar el canal, haz clic en su nombre arriba a la derecha del panel.
+
+
+SI ALGO FALLA
+-------------
+· Si al pulsar «Subir» dice «Falta: …», se abre el panel para que completes
+  lo que falta.
+· Si «Panel» no hace nada, abre en el navegador:  http://localhost:7777
+· Si el dispositivo no abre: en Ableton, arrastra un «Max Audio Effect» vacío
+  al Master y pulsa el botón de editar. En Max, abre
+  «respaldo/Beat Uploader (respaldo).maxpat», selecciona todo (Cmd+A), copia,
+  pega dentro del dispositivo vacío y guárdalo como «Beat Uploader.amxd» en
+  esta misma carpeta, junto a server.js.
+
+Nota sobre el nombre: la app se llama Upload-it, pero la carpeta sigue siendo
+«BeatUploader» y el archivo «Beat Uploader.amxd», para que tus proyectos y tu
+plantilla de Ableton lo sigan encontrando.
