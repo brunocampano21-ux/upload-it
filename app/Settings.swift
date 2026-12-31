@@ -8,7 +8,8 @@ enum Prefs {
 
     static func registerDefaults() {
         d.register(defaults: ["layout": "esquina", "corner": "ad", "camOn": true, "camID": "", "audio": "master",
-                              "countdown": true, "shortcut": "cmdShift6", "autoUpdate": true])
+                              "countdown": true, "shortcut": "cmdShift6", "autoUpdate": true,
+                              "format": "9x16", "customW": 1080, "customH": 1920])
     }
 
     static var layout: String { get { d.string(forKey: "layout") ?? "esquina" } set { d.set(newValue, forKey: "layout") } }
@@ -35,8 +36,38 @@ enum Prefs {
         }
     }
 
-    /// Proporción ancho/alto de la zona según el formato del clip (vídeo de 1080x1920).
-    static func aspect(for layout: String) -> Double { layout == "arriba" ? 1080.0 / 1152.0 : 1080.0 / 1920.0 }
+    // MARK: tamaño del vídeo
+
+    struct Format { let id: String; let label: String; let name: String; let w: Int; let h: Int; let info: String }
+    static let formats: [Format] = [
+        Format(id: "9x16", label: "9:16", name: "Vertical 9:16", w: 1080, h: 1920,
+               info: "TikTok, Reels de Instagram, YouTube Shorts e historias. Ocupa toda la pantalla del móvil."),
+        Format(id: "4x5", label: "4:5", name: "Vertical 4:5", w: 1080, h: 1350,
+               info: "Publicación normal de Instagram o Facebook. En el feed se ve más grande que un vídeo cuadrado."),
+        Format(id: "1x1", label: "1:1", name: "Cuadrado", w: 1080, h: 1080,
+               info: "Feed de Instagram, X o LinkedIn. Se ve igual en móvil y ordenador."),
+        Format(id: "16x9", label: "16:9", name: "Horizontal 16:9", w: 1920, h: 1080,
+               info: "Vídeo normal de YouTube, X o una web. En el móvil se ve con bandas."),
+    ]
+    static var format: String { get { d.string(forKey: "format") ?? "9x16" } set { d.set(newValue, forKey: "format") } }
+    static var customW: Int { get { even(d.integer(forKey: "customW"), 1080) } set { d.set(newValue, forKey: "customW") } }
+    static var customH: Int { get { even(d.integer(forKey: "customH"), 1920) } set { d.set(newValue, forKey: "customH") } }
+    private static func even(_ v: Int, _ fallback: Int) -> Int { v < 240 || v > 3840 ? fallback : v / 2 * 2 }
+
+    /// Tamaño del vídeo final en píxeles.
+    static var outSize: (w: Int, h: Int) {
+        if let f = formats.first(where: { $0.id == format }) { return (f.w, f.h) }
+        return (customW, customH)
+    }
+    /// Texto corto para la mini barra ("9:16" o "1200×1600").
+    static var formatLabel: String { formats.first { $0.id == format }?.label ?? "\(customW)×\(customH)" }
+
+    /// Proporción ancho/alto de la zona: con «Cámara arriba» la pantalla ocupa el 60 % de abajo.
+    static func aspect(for layout: String) -> Double {
+        let (w, h) = outSize
+        let screenH = layout == "arriba" ? h - max(2, Int((Double(h) * 0.4 / 2).rounded()) * 2) : h
+        return Double(w) / Double(screenH)
+    }
 
     static let layouts: [(String, String)] = [("esquina", "Cámara encima"), ("arriba", "Cámara arriba"), ("pantalla", "Solo pantalla")]
     static let corners: [(String, String)] = [("ad", "Arriba a la derecha"), ("ai", "Arriba a la izquierda"),
@@ -56,6 +87,9 @@ struct SettingsView: View {
     @AppStorage("countdown") private var countdown = true
     @AppStorage("shortcut") private var shortcut = "cmdShift6"
     @AppStorage("autoUpdate") private var autoUpdate = true
+    @AppStorage("format") private var format = "9x16"
+    @AppStorage("customW") private var customW = 1080
+    @AppStorage("customH") private var customH = 1920
     @ObservedObject private var updater = Updater.shared
     @State private var cameras: [[String: Any]] = Recorder.cameras()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -87,6 +121,20 @@ struct SettingsView: View {
                     Text("Sin sonido").tag("none")
                 }
                 Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
+                Picker("Tamaño del vídeo", selection: $format) {
+                    ForEach(Prefs.formats, id: \.id) { Text("\($0.name) · \($0.w)×\($0.h)").tag($0.id) }
+                    Text("Personalizado").tag("custom")
+                }
+                if format == "custom" {
+                    HStack {
+                        TextField("Ancho", value: $customW, format: .number.grouping(.never)).frame(width: 80)
+                        Text("×")
+                        TextField("Alto", value: $customH, format: .number.grouping(.never)).frame(width: 80)
+                        Text("píxeles").foregroundStyle(.secondary)
+                    }
+                }
+                Text((Prefs.formats.first { $0.id == format })?.info ?? "El tamaño que tú quieras, entre 240 y 3840 píxeles por lado.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             Section("General") {
                 Picker("Atajo para grabar", selection: $shortcut) {

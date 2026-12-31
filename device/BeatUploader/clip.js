@@ -9,10 +9,20 @@ const os = require('os');
 const { exec, spawn } = require('child_process');
 
 const GRAPH = 'https://graph.facebook.com/v25.0';
-const OUT_W = 1080, OUT_H = 1920;
 // Mismas medidas que usa la vista previa del panel (clip.html).
 const CORNER = { w: 420, h: 560, margin: 48, top: 180, bottom: 400, radius: 44 };
 const TOP_CAM_H = 768;
+// Medidas para cualquier formato (en 1080x1920 salen exactamente las de arriba).
+const even = (v) => Math.max(2, Math.round(v / 2) * 2);
+function geometry(W, H) {
+  const w = even(Math.min(W * 0.3889, H * 0.29)), h = even(w * 4 / 3);
+  const margin = even(Math.min(W, H) * 0.0444);
+  const tall = H / W >= 1.7;   // formato de móvil: deja libres las zonas de la interfaz de TikTok/Reels
+  return {
+    corner: { w, h, margin, top: tall ? even(H * 0.09375) : margin, bottom: tall ? even(H * 0.2083) : margin, radius: Math.round(w * 0.1048) },
+    topCamH: even(H * 0.4),
+  };
+}
 
 module.exports = function createClip(ctx) {
   const { request, form, apiError, runFfmpeg, mediaDuration, accessToken, maxApi, toMax, status, log,
@@ -115,7 +125,7 @@ module.exports = function createClip(ctx) {
   }
 
   // ---------- Montaje vertical ----------
-  async function makeMask() {
+  async function makeMask(CORNER) {
     const f = path.join(CLIP_DIR, `mask-${CORNER.w}x${CORNER.h}.png`);
     if (fs.existsSync(f)) return f;
     const R = CORNER.radius;
@@ -134,6 +144,9 @@ module.exports = function createClip(ctx) {
     const corner = ['ai', 'ad', 'bi', 'bd'].includes(o.corner) ? o.corner : 'ad';
     const c = { x: num(o.crop && o.crop.x, 0, 1, 0), y: num(o.crop && o.crop.y, 0, 1, 0) };
     c.w = num(o.crop && o.crop.w, 0.02, 1 - c.x, 1 - c.x); c.h = num(o.crop && o.crop.h, 0.02, 1 - c.y, 1 - c.y);
+    // Formato de salida: 1080x1920 si no se pide otro.
+    const OUT_W = even(num(o.size && o.size.w, 240, 3840, 1080)), OUT_H = even(num(o.size && o.size.h, 240, 3840, 1920));
+    const { corner: CORNER, topCamH: TOP_CAM_H } = geometry(OUT_W, OUT_H);
 
     const starts = [sc.start];
     if (cam) starts.push(cam.start);
@@ -145,7 +158,7 @@ module.exports = function createClip(ctx) {
     args.push('-ss', off(sc.start), '-i', sc.path); const si = n++;
     let ci = -1, mi = -1, ai = -1;
     if (cam) { args.push('-ss', off(cam.start), '-i', cam.path); ci = n++; }
-    if (cam && layout === 'esquina') { args.push('-loop', '1', '-framerate', '30', '-i', await makeMask()); mi = n++; }
+    if (cam && layout === 'esquina') { args.push('-loop', '1', '-framerate', '30', '-i', await makeMask(CORNER)); mi = n++; }
     if (clip.audio) { args.push('-ss', off(clip.audio.start), '-i', clip.audio.path); ai = n++; }
     else if (clip.audioMode !== 'mic' || !sc.hasAudio) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); ai = n++; }
 

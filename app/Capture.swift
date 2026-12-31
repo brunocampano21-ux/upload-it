@@ -11,6 +11,7 @@ final class CaptureController: NSObject {
     private var toolbar: FloatingPanel?
     private var layoutButtons: [NSButton] = []
     private var optionsButton: NSButton?
+    private var formatButton: NSButton?
     private var pill: FloatingPanel?
     private var pillTime: NSTextField?
     private var pillTimer: Timer?
@@ -120,6 +121,13 @@ final class CaptureController: NSObject {
         }
         refreshLayoutButtons()
 
+        let size = ToolButton(title: Prefs.formatLabel + "  ⌄", target: self, action: #selector(formatPressed(_:)))
+        size.isBordered = false
+        size.contentTintColor = .white
+        size.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        size.toolTip = "Tamaño del vídeo"
+        formatButton = size
+
         let options = ToolButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
         options.isBordered = false
         options.contentTintColor = .white
@@ -134,7 +142,7 @@ final class CaptureController: NSObject {
         record.translatesAutoresizingMaskIntoConstraints = false
         record.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
 
-        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), options, record])
+        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), size, toolDivider(), options, record])
         stack.orientation = .horizontal
         stack.spacing = 10
         stack.alignment = .centerY
@@ -216,6 +224,91 @@ final class CaptureController: NSObject {
         Prefs.layout = id
         refreshLayoutButtons()
         for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: id)); o.view.refit() }
+    }
+
+    // MARK: tamaño del vídeo
+
+    @objc private func formatPressed(_ sender: NSButton) {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        let head = m.addItem(withTitle: "Tamaño del vídeo", action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        for f in Prefs.formats {
+            let i = m.addItem(withTitle: f.name, action: #selector(pickFormat(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = f.id
+            i.state = Prefs.format == f.id ? .on : .off
+            i.attributedTitle = twoLines("\(f.name)   \(f.w) × \(f.h)", f.info)
+        }
+        m.addItem(.separator())
+        let c = m.addItem(withTitle: "Personalizado…", action: #selector(customFormat), keyEquivalent: "")
+        c.target = self
+        c.state = Prefs.format == "custom" ? .on : .off
+        c.attributedTitle = twoLines(Prefs.format == "custom" ? "Personalizado   \(Prefs.customW) × \(Prefs.customH)" : "Personalizado…",
+                                     "Escribe el ancho y el alto que quieras.")
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 6), in: sender)
+    }
+
+    private func twoLines(_ title: String, _ info: String) -> NSAttributedString {
+        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold)])
+        let p = NSMutableParagraphStyle()
+        p.lineBreakMode = .byWordWrapping
+        s.append(NSAttributedString(string: "\n" + wrap(info, 46), attributes: [.font: NSFont.systemFont(ofSize: 11.5),
+                                                                              .foregroundColor: NSColor.secondaryLabelColor,
+                                                                              .paragraphStyle: p]))
+        return s
+    }
+
+    /// Corta el texto en líneas para que el menú no se haga larguísimo.
+    private func wrap(_ text: String, _ width: Int) -> String {
+        var lines: [String] = [], line = ""
+        for word in text.split(separator: " ") {
+            if line.count + word.count + 1 > width, !line.isEmpty { lines.append(line); line = "" }
+            line += (line.isEmpty ? "" : " ") + word
+        }
+        if !line.isEmpty { lines.append(line) }
+        return lines.joined(separator: "\n")
+    }
+
+    @objc private func pickFormat(_ i: NSMenuItem) {
+        Prefs.format = i.representedObject as? String ?? "9x16"
+        formatChanged()
+    }
+
+    @objc private func customFormat() {
+        let a = NSAlert()
+        a.messageText = "Tamaño personalizado"
+        a.informativeText = "Ancho y alto del vídeo en píxeles (entre 240 y 3840). Por ejemplo 1080 × 1920 es el de TikTok."
+        let w = NSTextField(string: String(Prefs.customW)), h = NSTextField(string: String(Prefs.customH))
+        for f in [w, h] { f.alignment = .center; f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 80).isActive = true }
+        let row = NSStackView(views: [w, NSTextField(labelWithString: "×"), h])
+        row.spacing = 8
+        row.frame = NSRect(x: 0, y: 0, width: 200, height: 24)
+        a.accessoryView = row
+        a.addButton(withTitle: "Usar")
+        a.addButton(withTitle: "Cancelar")
+        a.window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue)
+        a.window.initialFirstResponder = w
+        activateApp()
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let W = Int(w.stringValue.filter(\.isNumber)) ?? 0, H = Int(h.stringValue.filter(\.isNumber)) ?? 0
+        guard (240...3840).contains(W), (240...3840).contains(H) else { NSSound.beep(); return }
+        Prefs.customW = W / 2 * 2
+        Prefs.customH = H / 2 * 2
+        Prefs.format = "custom"
+        formatChanged()
+    }
+
+    private func formatChanged() {
+        formatButton?.title = Prefs.formatLabel + "  ⌄"
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refit() }
+        // La barra cambia de ancho: se vuelve a montar en su sitio.
+        if let t = toolbar, let content = t.contentView, let stack = content.subviews.first {
+            let size = stack.fittingSize
+            t.setContentSize(size)
+            content.frame = NSRect(origin: .zero, size: size)
+            placeToolbar()
+        }
     }
 
     @objc private func optionsPressed(_ sender: NSButton) {
@@ -396,7 +489,9 @@ final class CaptureController: NSObject {
             if let cam = r["cam"] as? [String: Any] {
                 try await Server.post("api/clip/local", ["kind": "cam", "path": cam["path"] ?? "", "start": cam["start"] ?? 0])
             }
+            let out = Prefs.outSize
             try await Server.post("api/clip/render", ["crop": ["x": 0, "y": 0, "w": 1, "h": 1], "layout": layout,
+                                                      "size": ["w": out.w, "h": out.h],
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
             AppDelegate.shared?.showPanel(path: "clip")

@@ -66,7 +66,7 @@
   .bar{width:280px;height:4px;background:var(--hover);border-radius:2px;overflow:hidden;margin:0 auto}
   .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
   .review{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at center,#232323 0,#121212 70%)}
-  .review video{height:min(560px,calc(100vh - 220px));aspect-ratio:9/16;border-radius:14px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .review video{height:min(560px,calc(100vh - 220px));max-width:100%;border-radius:14px;background:#000;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 
   /* Lateral */
   .lbl{font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
@@ -688,6 +688,7 @@ if (window.NATIVE) (() => {
     const audio = prefs.audio === 'none' ? 'Sin sonido' : 'Máster de Ableton';
     $('#side').innerHTML = `<div><p class="lbl">Ajustes del clip</p>
       <div class="prow"><div class="top"><b>Formato</b><span>${esc(prefs.layoutName || '')}</span></div></div>
+      <div class="prow" style="margin-top:8px"><div class="top"><b>Tamaño</b><span>${esc(prefs.format || '9:16')} · ${esc(prefs.size || '1080 × 1920')}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Cámara</b><span>${prefs.camOn ? 'Sí' : 'No'}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Sonido</b><span>${audio}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Cuenta atrás</b><span>${prefs.countdown ? '3 s' : 'No'}</span></div></div>

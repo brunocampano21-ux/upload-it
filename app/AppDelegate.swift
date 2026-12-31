@@ -19,6 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
+        // ⌘, abre Ajustes siempre que Upload-it esté delante, aunque la zona de captura tenga el teclado.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, e.charactersIgnoringModifiers == "," {
+                self?.showSettings()
+                return nil
+            }
+            return e
+        }
         HotKey.action = { [weak self] in self?.capture.hotkey() }
         hotkey.apply(Prefs.shortcut)
         NotificationCenter.default.addObserver(forName: .uploaditShortcutChanged, object: nil, queue: .main) { [weak self] _ in
