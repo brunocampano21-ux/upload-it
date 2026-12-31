@@ -13,6 +13,7 @@ try() {
   security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k x "$KC" >/dev/null 2>&1
   eval "OLD=($(security list-keychains -d user))"; security list-keychains -d user -s "$KC" "${OLD[@]}"
   H=$($SSL x509 -in $N.c -noout -fingerprint -sha1 | sed 's/.*=//;s/://g')
+  [ "$4" = trust ] && sudo security add-trusted-cert -d -r trustRoot -p codeSign -k "$KC" $N.c && echo "confianza puesta"
   cp "$APPB" $N.bin
   if codesign --force -s "$H" $N.bin 2>$N.err; then echo "$N: OK"; else echo "$N: FALLA $(cat $N.err)"; fi
   security list-keychains -d user -s "${OLD[@]}"
@@ -21,4 +22,5 @@ try sinbc 'keyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSig
 try ca 'basicConstraints=critical,CA:true\nkeyUsage=critical,digitalSignature,keyCertSign\nextendedKeyUsage=critical,codeSigning' rsa
 try nocrit 'basicConstraints=CA:false\nkeyUsage=digitalSignature\nextendedKeyUsage=codeSigning\nsubjectKeyIdentifier=hash' rsa
 try ec 'keyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning' ec
-echo "--- con openssl de brew"; which -a openssl; openssl version
+try trusted 'keyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning' rsa trust
+codesign -dvv $T/trusted.bin 2>&1 | grep -E "Authority|Signature"; codesign -d -r- $T/trusted.bin 2>&1 | tail -1
