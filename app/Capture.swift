@@ -135,12 +135,17 @@ final class CaptureController: NSObject {
         optionsButton = options
         refreshOptionsTitle()
 
+        // Dibujado a mano: el botón del sistema se ve gris cuando la mini barra no tiene el teclado.
         let record = ToolButton(title: "Grabar", target: self, action: #selector(recordPressed))
-        record.bezelStyle = .rounded
-        record.bezelColor = .controlAccentColor
-        record.font = .systemFont(ofSize: 13, weight: .semibold)
+        record.isBordered = false
+        record.wantsLayer = true
+        record.layer?.backgroundColor = NSColor.systemBlue.cgColor
+        record.layer?.cornerRadius = 7
+        record.attributedTitle = NSAttributedString(string: "Grabar", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white])
         record.translatesAutoresizingMaskIntoConstraints = false
-        record.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
+        record.widthAnchor.constraint(equalToConstant: 96).isActive = true
+        record.heightAnchor.constraint(equalToConstant: 30).isActive = true
 
         let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), sizeButton, toolDivider(), options, record])
         stack.orientation = .horizontal
@@ -290,7 +295,13 @@ final class CaptureController: NSObject {
         a.window.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue)
         a.window.initialFirstResponder = w
         activateApp()
-        guard a.runModal() == .alertFirstButtonReturn else { return }
+        overlays.forEach { $0.window.orderOut(nil) }
+        toolbar?.orderOut(nil)
+        let answer = a.runModal()
+        overlays.forEach { $0.window.orderFrontRegardless() }
+        toolbar?.orderFrontRegardless()
+        overlays.first { $0.view.selection != nil }?.window.makeKey()
+        guard answer == .alertFirstButtonReturn else { return }
         let W = Int(w.stringValue.filter(\.isNumber)) ?? 0, H = Int(h.stringValue.filter(\.isNumber)) ?? 0
         guard (240...3840).contains(W), (240...3840).contains(H) else { NSSound.beep(); return }
         Prefs.customW = W / 2 * 2
@@ -301,7 +312,7 @@ final class CaptureController: NSObject {
 
     private func formatChanged() {
         formatButton?.title = Prefs.formatLabel + "  ⌄"
-        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refit() }
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refit(); o.view.needsDisplay = true }
         // La barra cambia de ancho: se vuelve a montar en su sitio.
         if let t = toolbar, let content = t.contentView, let stack = content.subviews.first {
             let size = stack.fittingSize

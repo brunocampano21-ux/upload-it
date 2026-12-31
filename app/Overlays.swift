@@ -86,10 +86,10 @@ final class SelectionView: NSView {
         }
     }
 
-    /// Tamaño real de la zona, debajo del recuadro (como en las capturas de macOS).
+    /// Tamaño del vídeo que saldrá, debajo del recuadro.
     private func drawSize(of s: NSRect) {
-        let scale = window?.backingScaleFactor ?? 2
-        let text = "\(Int(s.width * scale)) × \(Int(s.height * scale))" as NSString
+        let out = Prefs.outSize
+        let text = (Prefs.format == "custom" ? "\(out.w) × \(out.h)" : "\(Prefs.formatLabel) · \(out.w) × \(out.h)") as NSString
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
                                                     .foregroundColor: NSColor(white: 1, alpha: 0.9)]
         let sz = text.size(withAttributes: attrs)
@@ -99,6 +99,9 @@ final class SelectionView: NSView {
         NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
         text.draw(at: NSPoint(x: box.minX + 7, y: box.minY + 3), withAttributes: attrs)
     }
+
+    private var previous: NSRect?
+    private var creating = false
 
     /// Clic sobre la mini barra: se le pasa a ella y no cuenta como selección.
     var onToolbarClick: ((NSPoint) -> Bool)?
@@ -112,7 +115,6 @@ final class SelectionView: NSView {
         }
         // Doble clic dentro del recuadro: empezar a grabar.
         if event.clickCount == 2, let s = selection, s.contains(p) { onEnter?(); return }
-        onBegin?()
         window?.makeKey()
         if let s = selection, let corner = corners(of: s).first(where: { hypot($0.x - p.x, $0.y - p.y) < 14 }) {
             drag = .resize(anchor: NSPoint(x: corner.x == s.minX ? s.maxX : s.minX, y: corner.y == s.minY ? s.maxY : s.minY))
@@ -121,12 +123,19 @@ final class SelectionView: NSView {
             NSCursor.closedHand.set()
         } else {
             drag = .create(p)
-            selection = nil
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
+        if case .create(let start)? = drag {
+            if !creating {
+                guard hypot(p.x - start.x, p.y - start.y) > 8 else { return }
+                creating = true
+                previous = selection
+                onBegin?()
+            }
+        }
         onDrag?(NSEvent.mouseLocation)
         let W = bounds.width, H = bounds.height
         switch drag {
@@ -152,7 +161,10 @@ final class SelectionView: NSView {
         guard drag != nil else { return }
         drag = nil
         onDragEnd?()
-        if let s = selection, s.width < 40 || s.height < 40 { selection = nil }
+        // Si la zona nueva es diminuta, se recupera la anterior en vez de desaparecer.
+        if let s = selection, s.width < 40 || s.height < 40 { selection = previous }
+        previous = nil
+        creating = false
         onChange?()
     }
 
