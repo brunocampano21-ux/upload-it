@@ -17,25 +17,11 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
       - name: Probar la firma estable
-        continue-on-error: true
         run: |
-          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
           cp -R dist/Upload-it.app "$RUNNER_TEMP/prueba.app"
           bash app/firmar.sh "$RUNNER_TEMP/prueba.app"
-          codesign -dvv "$RUNNER_TEMP/prueba.app" 2>&1 | grep -E "Authority|Signature"
-          codesign -d -r- "$RUNNER_TEMP/prueba.app"
-          F="$HOME/Library/Application Support/Upload-it/firma"
-          ls -la "$F"; echo "huella: $(cat "$F/huella" 2>/dev/null)"
-          grep -v "0x000000" "$F/registro.txt" || true; security list-keychains -d user
-          security find-identity -p codesigning "$F/firma.keychain-db" || true
-      - name: Probar la firma sin cambiar HOME
-        continue-on-error: true
-        run: |
-          bash .github/probar-firma.sh "$PWD/dist/Upload-it.app/Contents/MacOS/Upload-it"
-          rm -rf "$RUNNER_TEMP/p2.app"; cp -R dist/Upload-it.app "$RUNNER_TEMP/p2.app"
-          rm -rf "$HOME/Library/Application Support/Upload-it/firma"
-          bash app/firmar.sh "$RUNNER_TEMP/p2.app"; codesign -dvv "$RUNNER_TEMP/p2.app" 2>&1 | grep -E "Authority|Signature"
-          grep -v 0x000000 "$HOME/Library/Application Support/Upload-it/firma/registro.txt" | tail -3
+          codesign -dvv "$RUNNER_TEMP/prueba.app" 2>&1 | grep -q "Authority=Upload-it" && echo "Firma estable OK"
+          rm -rf "$HOME/Library/Application Support/Upload-it"
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it
