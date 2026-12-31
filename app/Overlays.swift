@@ -23,10 +23,16 @@ final class SelectionView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .crosshair)
-        if let s = selection {
-            addCursorRect(s.insetBy(dx: 10, dy: 10), cursor: .openHand)
-            for c in corners(of: s) { addCursorRect(NSRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18), cursor: .crosshair) }
+        // macOS lanza una excepción si el rectángulo está vacío o no es un número válido.
+        func add(_ r: NSRect, _ c: NSCursor) {
+            let r = r.standardized.intersection(bounds)
+            guard !r.isNull, !r.isEmpty, r.width.isFinite, r.height.isFinite, r.minX.isFinite, r.minY.isFinite else { return }
+            addCursorRect(r, cursor: c)
+        }
+        add(bounds, .crosshair)
+        if let s = selection, s.width > 24, s.height > 24 {
+            add(s.insetBy(dx: 10, dy: 10), .openHand)
+            for c in corners(of: s) { add(NSRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18), .crosshair) }
         }
     }
 
