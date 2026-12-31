@@ -26,7 +26,7 @@ jobs:
           codesign -d -r- "$RUNNER_TEMP/prueba.app"
           F="$HOME/Library/Application Support/Upload-it/firma"
           ls -la "$F"; echo "huella: $(cat "$F/huella" 2>/dev/null)"
-          tail -5 "$F/registro.txt" || true
+          grep -v "0x000000" "$F/registro.txt" || true; security list-keychains -d user
           security find-identity -p codesigning "$F/firma.keychain-db" || true
       - uses: actions/upload-artifact@v4
         with:
