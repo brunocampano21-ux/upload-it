@@ -55,7 +55,7 @@ final class SelectionView: NSView {
     /// Ajusta el recuadro a una proporción nueva manteniendo su centro y su altura.
     func refit() {
         guard let s = selection else { return }
-        var h = s.height, w = h * aspect
+        var h = (s.width * s.height / aspect).squareRoot(), w = h * aspect
         if w > bounds.width { w = bounds.width; h = w / aspect }
         if h > bounds.height { h = bounds.height; w = h * aspect }
         var r = NSRect(x: s.midX - w / 2, y: s.midY - h / 2, width: w, height: h)
@@ -127,6 +127,7 @@ final class SelectionView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard drag != nil else { return }
         let p = convert(event.locationInWindow, from: nil)
         if case .create(let start)? = drag {
             if !creating {
@@ -289,13 +290,14 @@ final class FloatingPanel: NSPanel {
     init(size: NSSize) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
-        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         ignoresMouseEvents = false
         acceptsMouseMovedEvents = true
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
         isFloatingPanel = true
+        // Va después de isFloatingPanel, que si no lo baja y la barra queda debajo de la capa de selección.
+        level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         becomesKeyOnlyIfNeeded = true
         isReleasedWhenClosed = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]

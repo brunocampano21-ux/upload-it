@@ -9,7 +9,7 @@ enum Prefs {
     static func registerDefaults() {
         d.register(defaults: ["layout": "esquina", "corner": "ad", "camOn": true, "camID": "", "audio": "master",
                               "countdown": true, "shortcut": "cmdShift6", "autoUpdate": true,
-                              "format": "9x16", "customW": 1080, "customH": 1920])
+                              "format": "9x16", "preview": true, "customW": 1080, "customH": 1920])
     }
 
     static var layout: String { get { d.string(forKey: "layout") ?? "esquina" } set { d.set(newValue, forKey: "layout") } }
@@ -50,6 +50,7 @@ enum Prefs {
                info: "Vídeo normal de YouTube, X o una web. En el móvil se ve con bandas."),
     ]
     static var format: String { get { d.string(forKey: "format") ?? "9x16" } set { d.set(newValue, forKey: "format") } }
+    static var preview: Bool { get { d.bool(forKey: "preview") } set { d.set(newValue, forKey: "preview") } }
     static var customW: Int { get { even(d.integer(forKey: "customW"), 1080) } set { d.set(newValue, forKey: "customW") } }
     static var customH: Int { get { even(d.integer(forKey: "customH"), 1920) } set { d.set(newValue, forKey: "customH") } }
     private static func even(_ v: Int, _ fallback: Int) -> Int { v < 240 || v > 3840 ? fallback : v / 2 * 2 }

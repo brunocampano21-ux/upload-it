@@ -12,6 +12,8 @@ final class CaptureController: NSObject {
     private var layoutButtons: [NSButton] = []
     private var optionsButton: NSButton?
     private var formatButton: NSButton?
+    private var previewButton: NSButton?
+    private let preview = PreviewController()
     private var pill: FloatingPanel?
     private var pillTime: NSTextField?
     private var pillTimer: Timer?
@@ -46,6 +48,7 @@ final class CaptureController: NSObject {
         toolbar?.orderOut(nil)
         toolbar = nil
         toolbarHidden = false
+        preview.hide()
         if state == .choosing { state = .idle }
     }
 
@@ -94,6 +97,7 @@ final class CaptureController: NSObject {
         }
         overlays.forEach { $0.window.orderFrontRegardless() }
         buildToolbar()
+        if Prefs.preview { showPreview() }
         activateApp()
         target?.window.makeKey()
         toolbar?.orderFrontRegardless()
@@ -128,6 +132,16 @@ final class CaptureController: NSObject {
         sizeButton.toolTip = "Tamaño del vídeo"
         formatButton = sizeButton
 
+        let eye = ToolButton(image: NSImage(), target: self, action: #selector(togglePreview))
+        eye.isBordered = false
+        eye.wantsLayer = true
+        eye.layer?.cornerRadius = 7
+        eye.translatesAutoresizingMaskIntoConstraints = false
+        eye.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        eye.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        previewButton = eye
+        refreshPreviewButton()
+
         let options = ToolButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
         options.isBordered = false
         options.contentTintColor = .white
@@ -147,7 +161,7 @@ final class CaptureController: NSObject {
         record.widthAnchor.constraint(equalToConstant: 96).isActive = true
         record.heightAnchor.constraint(equalToConstant: 30).isActive = true
 
-        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), sizeButton, toolDivider(), options, record])
+        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), sizeButton, eye, toolDivider(), options, record])
         stack.orientation = .horizontal
         stack.spacing = 10
         stack.alignment = .centerY
@@ -211,6 +225,33 @@ final class CaptureController: NSObject {
             let on = b.identifier?.rawValue == layout
             b.layer?.backgroundColor = on ? NSColor(white: 1, alpha: 0.16).cgColor : NSColor.clear.cgColor
             b.contentTintColor = on ? .white : NSColor(white: 1, alpha: 0.7)
+        }
+    }
+
+    // MARK: vista previa
+
+    @objc private func togglePreview() {
+        Prefs.preview = !Prefs.preview
+        refreshPreviewButton()
+        if Prefs.preview { showPreview() } else { preview.hide() }
+    }
+
+    private func refreshPreviewButton() {
+        let on = Prefs.preview
+        previewButton?.image = NSImage(systemSymbolName: on ? "eye" : "eye.slash", accessibilityDescription: "Vista previa")
+        previewButton?.contentTintColor = on ? .white : NSColor(white: 1, alpha: 0.6)
+        previewButton?.layer?.backgroundColor = on ? NSColor(white: 1, alpha: 0.16).cgColor : NSColor.clear.cgColor
+        previewButton?.toolTip = on ? "Quitar la vista previa" : "Ver cómo quedará"
+    }
+
+    private func showPreview() {
+        preview.show { [weak self] in
+            guard let self, let sel = self.overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
+                  let screen = sel.window.screen, s.width > 1, s.height > 1 else { return nil }
+            let b = sel.view.bounds
+            let crop = CGRect(x: s.minX / b.width, y: (b.height - s.maxY) / b.height, width: s.width / b.width, height: s.height / b.height)
+            let frame = NSRect(x: screen.frame.minX + s.minX, y: screen.frame.minY + s.minY, width: s.width, height: s.height)
+            return .init(display: sel.view.displayID, crop: crop, screen: screen, frame: frame)
         }
     }
 
@@ -297,7 +338,9 @@ final class CaptureController: NSObject {
         activateApp()
         overlays.forEach { $0.window.orderOut(nil) }
         toolbar?.orderOut(nil)
+        preview.window?.orderOut(nil)
         let answer = a.runModal()
+        preview.window?.orderFrontRegardless()
         overlays.forEach { $0.window.orderFrontRegardless() }
         toolbar?.orderFrontRegardless()
         overlays.first { $0.view.selection != nil }?.window.makeKey()
