@@ -11,7 +11,7 @@ SDK=$(xcrun --sdk macosx --show-sdk-path)
 
 for ARCH in arm64 x86_64; do
   xcrun swiftc -O -swift-version 5 -sdk "$SDK" -target "$ARCH-apple-macos14.0" \
-    -framework AppKit -framework WebKit -framework ScreenCaptureKit -framework AVFoundation -framework CoreMedia \
+    -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement -framework WebKit -framework ScreenCaptureKit -framework AVFoundation -framework CoreMedia \
     -o "dist/Upload-it-$ARCH" app/*.swift
 done
 lipo -create -output "$APP/Contents/MacOS/Upload-it" dist/Upload-it-arm64 dist/Upload-it-x86_64
@@ -30,6 +30,7 @@ for S in 16 32 128 256 512; do
   sips -z $D $D app/icon-1024.png --out "$ICONSET/icon_${S}x${S}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+cp app/firmar.sh "$APP/Contents/Resources/firmar.sh"
 
 codesign --force --deep --sign - "$APP"
 codesign --verify --verbose=2 "$APP"

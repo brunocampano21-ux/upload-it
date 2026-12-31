@@ -8,6 +8,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     private var base: URL?
     private var retry: Timer?
     private var lastDownload: URL?
+    private var pending = ""
 
     init() {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 940),
@@ -24,7 +25,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
 
         let config = WKWebViewConfiguration()
         let ucc = WKUserContentController()
-        bridge = Bridge(window: self)
+        bridge = Bridge()
         ucc.addScriptMessageHandler(bridge, contentWorld: .page, name: "uploadit")
         config.userContentController = ucc
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
@@ -35,17 +36,23 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
         web.uiDelegate = self
         web.underPageBackgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1)
         w.contentView = web
-        connect()
     }
 
     required init?(coder: NSCoder) { fatalError("no se usa") }
 
     func reload() { if base == nil { connect() } else { web.reload() } }
 
-    /// Vuelve a mostrar la ventana delante (tras elegir zona o grabar).
-    func bringBack() {
+    /// Muestra el panel en una página: "" (vídeo largo) o "clip".
+    func show(path: String) {
+        pending = path
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        if let b = base {
+            let target = b.appendingPathComponent(path)
+            if web.url?.path != target.path { web.load(URLRequest(url: target)) }
+        } else {
+            connect()
+        }
     }
 
     // MARK: conexión con el dispositivo de Ableton
@@ -53,9 +60,9 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     private func connect() {
         retry?.invalidate()
         Task { @MainActor in
-            if let url = await Self.findServer() {
+            if let url = await Server.base() {
                 self.base = url
-                self.web.load(URLRequest(url: url))
+                self.web.load(URLRequest(url: url.appendingPathComponent(self.pending)))
             } else {
                 self.base = nil
                 self.web.loadHTMLString(Self.waitingPage, baseURL: nil)
@@ -64,22 +71,6 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
                 }
             }
         }
-    }
-
-    /// Busca el servidor del dispositivo (normalmente en el puerto 7777).
-    static func findServer() async -> URL? {
-        for port in 7777...7786 {
-            guard let url = URL(string: "http://localhost:\(port)/api/clip/state") else { continue }
-            var req = URLRequest(url: url)
-            req.timeoutInterval = 0.8
-            if let (data, resp) = try? await URLSession.shared.data(for: req),
-               (resp as? HTTPURLResponse)?.statusCode == 200,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               json["inAbleton"] != nil {
-                return URL(string: "http://localhost:\(port)/")
-            }
-        }
-        return nil
     }
 
     static let waitingPage = """

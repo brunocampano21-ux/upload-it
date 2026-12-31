@@ -16,6 +16,14 @@ jobs:
         run: bash build.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+      - name: Probar la firma estable
+        continue-on-error: true
+        run: |
+          export HOME="$RUNNER_TEMP/home"; mkdir -p "$HOME"
+          cp -R dist/Upload-it.app "$RUNNER_TEMP/prueba.app"
+          bash app/firmar.sh "$RUNNER_TEMP/prueba.app"
+          codesign -dvv "$RUNNER_TEMP/prueba.app" 2>&1 | grep -E "Authority|Signature"
+          codesign -d -r- "$RUNNER_TEMP/prueba.app"
       - uses: actions/upload-artifact@v4
         with:
           name: Upload-it

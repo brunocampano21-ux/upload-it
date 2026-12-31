@@ -1,0 +1,380 @@
+import AppKit
+
+/// La herramienta de captura: mini barra como la de Mayús+Cmd+5, zona sobre la pantalla,
+/// cuenta atrás, grabación con su pastilla de «Parar», y entrega del clip al panel para publicarlo.
+@MainActor
+final class CaptureController: NSObject {
+    enum State { case idle, choosing, recording, finishing }
+    private(set) var state: State = .idle
+
+    private var overlays: [(window: NSWindow, view: SelectionView)] = []
+    private var toolbar: FloatingPanel?
+    private var layoutButtons: [NSButton] = []
+    private var optionsButton: NSButton?
+    private var pill: FloatingPanel?
+    private var pillTime: NSTextField?
+    private var pillTimer: Timer?
+    private let frame = FrameOverlay()
+    private let recorder = Recorder()
+    private var startedAt = Date()
+    private var watch: Timer?
+    private var layout = Prefs.layout
+
+    // MARK: entrada
+
+    func hotkey() {
+        switch state {
+        case .idle: showTool()
+        case .choosing: record()
+        case .recording: Task { await finish() }
+        case .finishing: break
+        }
+    }
+
+    func showTool() {
+        guard state == .idle else { return }
+        state = .choosing
+        layout = Prefs.layout
+        AppDelegate.shared?.hidePanel()
+        focusAbleton()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.buildTool() }
+    }
+
+    func closeTool() {
+        overlays.forEach { $0.window.orderOut(nil) }
+        overlays.removeAll()
+        toolbar?.orderOut(nil)
+        toolbar = nil
+        if state == .choosing { state = .idle }
+    }
+
+    // MARK: construir la herramienta
+
+    private func buildTool() {
+        guard state == .choosing else { return }
+        let aspect = CGFloat(Prefs.aspect(for: layout))
+        let last = Prefs.lastZone
+        for screen in NSScreen.screens {
+            let w = KeyableWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.level = .screenSaver
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.hasShadow = false
+            w.isReleasedWhenClosed = false
+            w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            let v = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
+            v.displayID = screen.displayID
+            v.aspect = aspect
+            v.onBegin = { [weak self, weak v] in self?.overlays.filter { $0.view !== v }.forEach { $0.view.selection = nil } }
+            v.onChange = { [weak self] in self?.placeToolbar() }
+            v.onEnter = { [weak self] in self?.record() }
+            v.onEscape = { [weak self] in self?.closeTool() }
+            w.contentView = v
+            w.setFrame(screen.frame, display: true)
+            overlays.append((w, v))
+        }
+        // Recupera la última zona, o propone una centrada en la pantalla principal.
+        let target = overlays.first { $0.view.displayID == last?.display } ?? overlays.first { $0.view.displayID == CGMainDisplayID() } ?? overlays.first
+        if let t = target {
+            let b = t.view.bounds
+            if let z = last?.crop, last?.display == t.view.displayID {
+                t.view.selection = NSRect(x: z.minX * b.width, y: (1 - z.minY - z.height) * b.height, width: z.width * b.width, height: z.height * b.height)
+                t.view.refit()
+            } else {
+                let h = b.height * 0.72, w = h * aspect
+                t.view.selection = NSRect(x: (b.width - w) / 2, y: (b.height - h) / 2, width: w, height: h)
+            }
+        }
+        overlays.forEach { $0.window.orderFrontRegardless() }
+        buildToolbar()
+        NSApp.activate(ignoringOtherApps: true)
+        target?.window.makeKey()
+        target?.window.makeFirstResponder(target?.view)
+    }
+
+    private func buildToolbar() {
+        let close = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Cerrar") ?? NSImage(),
+                             target: self, action: #selector(closePressed))
+        close.isBordered = false
+        close.contentTintColor = NSColor(white: 1, alpha: 0.55)
+        close.toolTip = "Cerrar (Esc)"
+
+        layoutButtons = Prefs.layouts.map { item in
+            let b = NSButton(image: ToolIcons.layout(item.0), target: self, action: #selector(layoutPressed(_:)))
+            b.isBordered = false
+            b.identifier = NSUserInterfaceItemIdentifier(item.0)
+            b.toolTip = item.1
+            b.wantsLayer = true
+            b.layer?.cornerRadius = 7
+            b.translatesAutoresizingMaskIntoConstraints = false
+            b.widthAnchor.constraint(equalToConstant: 46).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            return b
+        }
+        refreshLayoutButtons()
+
+        let options = NSButton(title: "Opciones  ⌄", target: self, action: #selector(optionsPressed(_:)))
+        options.isBordered = false
+        options.contentTintColor = .white
+        options.font = .systemFont(ofSize: 13, weight: .medium)
+        optionsButton = options
+        refreshOptionsTitle()
+
+        let record = NSButton(title: "Grabar", target: self, action: #selector(recordPressed))
+        record.bezelStyle = .rounded
+        record.bezelColor = .controlAccentColor
+        record.font = .systemFont(ofSize: 13, weight: .semibold)
+        record.translatesAutoresizingMaskIntoConstraints = false
+        record.widthAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
+
+        let stack = NSStackView(views: [close, toolDivider()] + layoutButtons + [toolDivider(), options, record])
+        stack.orientation = .horizontal
+        stack.spacing = 10
+        stack.alignment = .centerY
+        stack.edgeInsets = NSEdgeInsets(top: 9, left: 12, bottom: 9, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        let bg = hudBackground(radius: 14)
+        bg.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: bg.leadingAnchor), stack.trailingAnchor.constraint(equalTo: bg.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: bg.topAnchor), stack.bottomAnchor.constraint(equalTo: bg.bottomAnchor),
+        ])
+        let size = stack.fittingSize
+        let panel = FloatingPanel(size: size)
+        bg.frame = NSRect(origin: .zero, size: size)
+        panel.contentView = bg
+        toolbar = panel
+        placeToolbar()
+        panel.orderFrontRegardless()
+    }
+
+    /// La barra va abajo y centrada en la pantalla donde está la zona, como la de macOS.
+    private func placeToolbar() {
+        guard let panel = toolbar else { return }
+        let active = overlays.first { $0.view.selection != nil }?.window.screen ?? NSScreen.main
+        guard let f = active?.visibleFrame else { return }
+        let s = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: f.midX - s.width / 2, y: f.minY + 46))
+    }
+
+    private func refreshLayoutButtons() {
+        for b in layoutButtons {
+            let on = b.identifier?.rawValue == layout
+            b.layer?.backgroundColor = on ? NSColor(white: 1, alpha: 0.16).cgColor : NSColor.clear.cgColor
+            b.contentTintColor = on ? .white : NSColor(white: 1, alpha: 0.7)
+        }
+    }
+
+    private func refreshOptionsTitle() {
+        optionsButton?.title = Updater.shared.available != nil ? "Opciones  •  ⌄" : "Opciones  ⌄"
+    }
+
+    // MARK: acciones de la barra
+
+    @objc private func closePressed() { closeTool() }
+    @objc private func recordPressed() { record() }
+
+    @objc private func layoutPressed(_ sender: NSButton) {
+        guard let id = sender.identifier?.rawValue else { return }
+        layout = id
+        Prefs.layout = id
+        refreshLayoutButtons()
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: id)); o.view.refit() }
+    }
+
+    @objc private func optionsPressed(_ sender: NSButton) {
+        let m = NSMenu()
+        m.autoenablesItems = false
+        func header(_ t: String) { let i = m.addItem(withTitle: t, action: nil, keyEquivalent: ""); i.isEnabled = false }
+        func item(_ t: String, _ sel: Selector, _ on: Bool = false, _ obj: Any? = nil) {
+            let i = m.addItem(withTitle: t, action: sel, keyEquivalent: "")
+            i.target = self; i.state = on ? .on : .off; i.representedObject = obj
+        }
+        header("Cámara")
+        item("Sin cámara", #selector(pickCamera(_:)), !Prefs.camOn, "")
+        for c in Recorder.cameras() {
+            let id = c["id"] as? String ?? ""
+            let selected = Prefs.camOn && (Prefs.camID == id || (Prefs.camID.isEmpty && id == (Recorder.cameras().first?["id"] as? String)))
+            item(c["name"] as? String ?? "Cámara", #selector(pickCamera(_:)), selected, id)
+        }
+        if layout == "esquina" {
+            m.addItem(.separator())
+            header("Esquina de la cámara")
+            for c in Prefs.corners { item(c.1, #selector(pickCorner(_:)), Prefs.corner == c.0, c.0) }
+        }
+        m.addItem(.separator())
+        header("Sonido")
+        item("Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
+        item("Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
+        m.addItem(.separator())
+        item("Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown)
+        m.addItem(.separator())
+        item("Panel de publicación", #selector(openPanel))
+        item("Ajustes…", #selector(openSettings))
+        item("Ver la guía", #selector(openGuide))
+        if let u = Updater.shared.available {
+            item("Instalar la versión \(u.version)", #selector(installUpdate))
+        } else {
+            item("Buscar actualizaciones", #selector(checkUpdates))
+        }
+        m.addItem(.separator())
+        item("Salir de Upload-it", #selector(quit))
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 6), in: sender)
+    }
+
+    @objc private func pickCamera(_ i: NSMenuItem) {
+        let id = i.representedObject as? String ?? ""
+        Prefs.camOn = !id.isEmpty
+        if !id.isEmpty { Prefs.camID = id }
+    }
+    @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
+    @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
+    @objc private func toggleCountdown() { Prefs.d.set(!Prefs.countdown, forKey: "countdown") }
+    @objc private func openPanel() { closeTool(); AppDelegate.shared?.showPanel(path: "clip") }
+    @objc private func openSettings() { closeTool(); AppDelegate.shared?.showSettings() }
+    @objc private func openGuide() { closeTool(); AppDelegate.shared?.showOnboarding() }
+    @objc private func checkUpdates() {
+        Task { await Updater.shared.check(silent: false); refreshOptionsTitle()
+            if Updater.shared.available == nil { closeTool(); AppDelegate.shared?.showSettings() }
+        }
+    }
+    @objc private func installUpdate() { closeTool(); AppDelegate.shared?.showSettings(); Task { await Updater.shared.install() } }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    func updatesChanged() { refreshOptionsTitle() }
+
+    // MARK: grabar
+
+    func record() {
+        guard state == .choosing, let sel = overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
+              let screen = sel.window.screen else { return }
+        let b = sel.view.bounds
+        let crop = CGRect(x: s.minX / b.width, y: (b.height - s.maxY) / b.height, width: s.width / b.width, height: s.height / b.height)
+        let id = sel.view.displayID
+        Prefs.lastZone = (crop, id)
+        let f = screen.frame
+        let zone = NSRect(x: f.minX + s.minX, y: f.minY + s.minY, width: s.width, height: s.height)
+        let scale = screen.backingScaleFactor
+        let lay = layout
+        closeTool()
+        state = .finishing   // bloquea mientras arranca
+        Task { await start(crop: crop, display: id, zone: zone, scale: scale, layout: lay) }
+    }
+
+    private func start(crop: CGRect, display: CGDirectDisplayID, zone: NSRect, scale: CGFloat, layout: String) async {
+        guard await Server.base() != nil else {
+            state = .idle
+            alert("Abre Ableton", "Upload-it graba el sonido y monta los vídeos con el dispositivo que tienes en el Master. Abre tu proyecto en Ableton y vuelve a intentarlo.")
+            return
+        }
+        focusAbleton()
+        await frame.show(around: zone, countdown: Prefs.countdown ? 3 : 0)
+        let camOn = layout != "pantalla" && Prefs.camOn
+        do {
+            try await Server.post("api/clip/start", ["audio": Prefs.audio])
+            try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID)
+        } catch {
+            frame.hide()
+            _ = await recorder.stop()
+            _ = try? await Server.post("api/clip/cancel")
+            state = .idle
+            alert("No se pudo empezar a grabar", Recorder.explain(error))
+            return
+        }
+        self.layout = layout
+        startedAt = Date()
+        state = .recording
+        showPill(near: zone)
+        // «Parar» en el dispositivo de Ableton también termina la grabación.
+        watch = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.state == .recording,
+                      let st = try? await Server.state(), (st["stopRequested"] as? Bool) == true else { return }
+                await self.finish()
+            }
+        }
+    }
+
+    private func showPill(near zone: NSRect) {
+        let dot = NSView()
+        dot.wantsLayer = true
+        dot.layer?.backgroundColor = NSColor.systemRed.cgColor
+        dot.layer?.cornerRadius = 5
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        dot.widthAnchor.constraint(equalToConstant: 10).isActive = true
+        dot.heightAnchor.constraint(equalToConstant: 10).isActive = true
+        let time = NSTextField(labelWithString: "0:00")
+        time.font = .monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
+        time.textColor = .white
+        pillTime = time
+        let stop = NSButton(title: "Parar", target: self, action: #selector(stopPressed))
+        stop.bezelStyle = .rounded
+        stop.font = .systemFont(ofSize: 13, weight: .semibold)
+        let stack = NSStackView(views: [dot, time, stop])
+        stack.spacing = 10
+        stack.alignment = .centerY
+        stack.edgeInsets = NSEdgeInsets(top: 7, left: 14, bottom: 7, right: 8)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let bg = hudBackground(radius: 19)
+        bg.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: bg.leadingAnchor), stack.trailingAnchor.constraint(equalTo: bg.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: bg.topAnchor), stack.bottomAnchor.constraint(equalTo: bg.bottomAnchor),
+        ])
+        let size = stack.fittingSize
+        let p = FloatingPanel(size: size)
+        p.level = .statusBar
+        bg.frame = NSRect(origin: .zero, size: size)
+        p.contentView = bg
+        let screen = NSScreen.screens.first { $0.frame.intersects(zone) } ?? NSScreen.main
+        if let f = screen?.visibleFrame { p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.minY + 24)) }
+        p.orderFrontRegardless()
+        pill = p
+        pillTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                let t = Int(Date().timeIntervalSince(self.startedAt))
+                self.pillTime?.stringValue = "\(t / 60):" + String(format: "%02d", t % 60)
+            }
+        }
+    }
+
+    @objc private func stopPressed() { Task { await finish() } }
+
+    func finish() async {
+        guard state == .recording else { return }
+        state = .finishing
+        watch?.invalidate(); watch = nil
+        pillTimer?.invalidate(); pillTimer = nil
+        pill?.orderOut(nil); pill = nil
+        frame.hide()
+        let duration = Date().timeIntervalSince(startedAt)
+        do {
+            try await Server.post("api/clip/stop")
+            let r = await recorder.stop()
+            guard let screen = r["screen"] as? [String: Any] else {
+                throw AppError("No se grabó la pantalla. Revisa el permiso de «Grabación de pantalla» de Upload-it.")
+            }
+            try await Server.post("api/clip/local", ["kind": "screen", "path": screen["path"] ?? "", "start": screen["start"] ?? 0])
+            if let cam = r["cam"] as? [String: Any] {
+                try await Server.post("api/clip/local", ["kind": "cam", "path": cam["path"] ?? "", "start": cam["start"] ?? 0])
+            }
+            try await Server.post("api/clip/render", ["crop": ["x": 0, "y": 0, "w": 1, "h": 1], "layout": layout,
+                                                      "corner": Prefs.corner, "duration": duration])
+            state = .idle
+            AppDelegate.shared?.showPanel(path: "clip")
+        } catch {
+            state = .idle
+            alert("No se pudo guardar el clip", Recorder.explain(error))
+        }
+    }
+
+    private func alert(_ title: String, _ text: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+}

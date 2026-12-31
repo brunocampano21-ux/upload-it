@@ -18,6 +18,13 @@
     <key>NSCameraUsageDescription</key><string>Upload-it usa la cámara para ponerte encima de tus clips.</string>
     <key>NSMicrophoneUsageDescription</key><string>Upload-it puede usar el micrófono en la vista previa de los clips.</string>
     <key>NSHumanReadableCopyright</key><string>Upload-it · Bruno Campano</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key><string>com.brunocampano.uploadit</string>
+            <key>CFBundleURLSchemes</key><array><string>uploadit</string></array>
+        </dict>
+    </array>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key><true/>

@@ -439,7 +439,7 @@ function openPanel() {
   const url = `http://localhost:${PORT}/`;
   if (process.platform === 'darwin') {
     const native = nativeApp();
-    if (native) return exec(`open "${native}"`);     // la app de Mac (Upload-it.app)
+    if (native) return exec('open "uploadit://panel"');   // la app de Mac (Upload-it.app) abre su panel
     const app = installedApp();
     if (app && PORT === 7777) return exec(`open "${app}"`);
     if (fs.existsSync('/Applications/Google Chrome.app')) return exec(`open -na "Google Chrome" --args --app="${url}" --window-size=1320,940`);

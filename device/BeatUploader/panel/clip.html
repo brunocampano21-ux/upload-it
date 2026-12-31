@@ -652,142 +652,57 @@ poll(true); setInterval(poll, 700);
 </script>
 <script>
 /* ---------- App nativa de Mac (Upload-it.app) ----------
-   Dentro de la app, la zona se marca con el selector del Mac y la pantalla y la cámara
-   se graban de forma nativa (ScreenCaptureKit). Esto sustituye a las funciones del navegador. */
+   Dentro de la app se graba con la mini barra nativa (como Mayús+Cmd+5).
+   Este panel solo muestra el progreso y sirve para publicar. */
 if (window.NATIVE) (() => {
   document.documentElement.classList.add('native-ui');
   const NB = window.webkit.messageHandlers.uploadit;
   const nat = (cmd, args = {}) => NB.postMessage({ cmd, args });
   const msg = (e) => (e && e.message) || String(e);
-  const shot = new Image();
-  let snap = null, nativeCams = [];
+  let prefs = {};
+  const origStage = renderStage, origSide = renderSide;
+  const working = () => ['rendering', 'uploading'].includes(srv.stage);
 
-  srcAspect = () => (snap && snap.w ? snap.w / snap.h : 16 / 10);
+  renderStage = function () {
+    if (mode === 'review' && srv.final) return origStage();
+    const st = $('#stage');
+    if (working()) {
+      if (!$('#busyB')) st.innerHTML = `<div class="busy"><b id="busyT"></b><div class="bar"><i id="busyB"></i></div></div>`;
+      $('#busyT').textContent = srv.message || 'Montando el clip…';
+      $('#busyB').style.width = Math.round((srv.progress || 0) * 100) + '%';
+      return;
+    }
+    if (srv.recordingAudio) {
+      st.innerHTML = `<div class="empty"><h2>Grabando…</h2><p>Pulsa «Parar» en la pastilla de abajo o en el dispositivo de Ableton.</p></div>`;
+      return;
+    }
+    if ($('#cap')) return;
+    st.innerHTML = `<div class="empty"><h2>Graba un clip</h2>
+      <p>Pulsa «Grabar clip» o ${esc(prefs.shortcut || '⇧⌘6')} desde cualquier sitio. Ajusta la zona sobre Ableton en la mini barra, como en las capturas del Mac.</p>
+      <div><button class="btn white" id="cap">Grabar clip</button></div></div>`;
+    $('#cap').onclick = () => nat('capture').catch((e) => toast(msg(e)));
+  };
 
-  async function refreshSnap(force) {
-    if (!display || (!force && (document.hidden || mode !== 'setup' || picking))) return;
-    try {
-      const r = await nat('snapshot', { display: S.screen });
-      snap = r; window.lastSnap = r.url; shot.src = r.url;
-      const im = $('#shot'); if (im && im.tagName === 'IMG') im.src = r.url;
-      placeSel();
-    } catch (e) { if (force) toast(msg(e)); }
+  renderSide = function () {
+    if (mode === 'review' && srv.final) return origSide();
+    const audio = prefs.audio === 'none' ? 'Sin sonido' : 'Máster de Ableton';
+    $('#side').innerHTML = `<div><p class="lbl">Ajustes del clip</p>
+      <div class="prow"><div class="top"><b>Formato</b><span>${esc(prefs.layoutName || '')}</span></div></div>
+      <div class="prow" style="margin-top:8px"><div class="top"><b>Cámara</b><span>${prefs.camOn ? 'Sí' : 'No'}</span></div></div>
+      <div class="prow" style="margin-top:8px"><div class="top"><b>Sonido</b><span>${audio}</span></div></div>
+      <div class="prow" style="margin-top:8px"><div class="top"><b>Cuenta atrás</b><span>${prefs.countdown ? '3 s' : 'No'}</span></div></div>
+      <p class="note">También los cambias en «Opciones» de la mini barra.</p></div>
+      <div class="go"><button class="btn" id="aj" style="width:100%">Abrir ajustes</button></div>`;
+    $('#aj').onclick = () => nat('openSettings');
+  };
+
+  async function refresh() {
+    try { prefs = await nat('getSettings'); } catch (_) {}
+    if (mode !== 'review') { mode = 'setup'; renderStage(); if (!document.activeElement || document.activeElement === document.body) renderSide(); }
   }
-  setInterval(refreshSnap, 1500);
-
-  pickScreen = () => pickZone();
-  pickZone = async () => {
-    if (picking || mode !== 'setup') return;
-    picking = true; renderStage();
-    try {
-      const r = await nat('pick', { aspect: LAYOUTS[S.layout].aspect });
-      if (!r.cancel) {
-        S.screen = r.screen; snap = { w: r.sw, h: r.sh, url: snap && snap.url };
-        S.crop = { x: r.x, y: r.y, w: r.w, h: r.h }; display = { native: true }; fitCrop(); save();
-        await refreshSnap(true);
-      }
-    } catch (e) { toast(msg(e)); }
-    picking = false; renderStage(); renderSide();
-  };
-
-  drawPreview = function () {
-    requestAnimationFrame(drawPreview);
-    const cv = $('#pv'); if (!cv || document.hidden) return;
-    const k = cv.width / OUT.w, g = cv.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
-    const L = S.layout, withCam = cam && S.camOn && L !== 'pantalla' && camV.videoWidth;
-    const slot = L === 'arriba' && S.camOn ? { x: 0, y: TOP_CAM_H, w: OUT.w, h: OUT.h - TOP_CAM_H } : { x: 0, y: 0, w: OUT.w, h: OUT.h };
-    if (display && shot.naturalWidth && S.crop) {
-      const c = S.crop, vw = shot.naturalWidth, vh = shot.naturalHeight;
-      g.drawImage(shot, c.x * vw, c.y * vh, c.w * vw, c.h * vh, slot.x * k, slot.y * k, slot.w * k, slot.h * k);
-    } else { g.fillStyle = '#1b2733'; g.fillRect(slot.x * k, slot.y * k, slot.w * k, slot.h * k); }
-    if (L !== 'pantalla' && S.camOn) {
-      const box = L === 'arriba' ? { x: 0, y: 0, w: OUT.w, h: TOP_CAM_H }
-        : { x: S.corner[1] === 'i' ? CORNER.margin : OUT.w - CORNER.margin - CORNER.w, y: S.corner[0] === 'a' ? CORNER.top : OUT.h - CORNER.bottom - CORNER.h, w: CORNER.w, h: CORNER.h };
-      g.save();
-      if (L === 'esquina') { g.beginPath(); g.roundRect(box.x * k, box.y * k, box.w * k, box.h * k, CORNER.radius * k); g.clip(); }
-      if (withCam) {
-        const va = camV.videoWidth / camV.videoHeight, ba = box.w / box.h;
-        let sw = camV.videoWidth, sh = camV.videoHeight; if (va > ba) sw = sh * ba; else sh = sw / ba;
-        g.drawImage(camV, (camV.videoWidth - sw) / 2, (camV.videoHeight - sh) / 2, sw, sh, box.x * k, box.y * k, box.w * k, box.h * k);
-      } else { g.fillStyle = '#3a3a3a'; g.fillRect(box.x * k, box.y * k, box.w * k, box.h * k); }
-      g.restore();
-    }
-  };
-
-  // Vista previa de la cámara (opcional: la grabación la hace la app con la cámara elegida).
-  startCam = async () => {
-    stopCam();
-    cams = nativeCams.map((c) => ({ deviceId: c.id, label: c.name }));
-    if ((!S.camId || !cams.some((c) => c.deviceId === S.camId)) && cams[0]) { S.camId = cams[0].deviceId; save(); }
-    if (S.camOn && S.layout !== 'pantalla' && navigator.mediaDevices) {
-      const want = (nativeCams.find((c) => c.id === S.camId) || {}).name;
-      try {
-        cam = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        const dev = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'videoinput' && d.label === want);
-        if (dev && cam.getVideoTracks()[0].getSettings().deviceId !== dev.deviceId) {
-          cam.getTracks().forEach((t) => t.stop());
-          cam = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: dev.deviceId } }, audio: false });
-        }
-        camV.srcObject = cam; camV.play().catch(() => {});
-      } catch (_) { cam = null; }
-    }
-    renderSide();
-  };
-
-  startRecording = async () => {
-    if (!display || !S.crop) return pickZone();
-    if (S.audio === 'mic') { S.audio = 'master'; save(); }
-    mode = 'countdown'; renderStage(); renderSide();
-    const withCam = S.camOn && S.layout !== 'pantalla';
-    try {
-      await nat('arm', { display: S.screen, crop: S.crop, countdown: S.countdown ? 3 : 0 });
-      await api('/api/clip/start', { method: 'POST', body: JSON.stringify({ audio: S.audio }) });
-      await nat('record', { display: S.screen, crop: S.crop, cam: withCam, camId: S.camId || '' });
-    } catch (e) {
-      await nat('cancel').catch(() => {}); await api('/api/clip/cancel', { method: 'POST' }).catch(() => {});
-      mode = 'setup'; renderStage(); renderSide();
-      return toast(msg(e));
-    }
-    stopping = false; recT0 = Date.now(); mode = 'recording'; renderStage(); renderSide();
-    timer = setInterval(() => { const t = $('#recT'); if (t) t.textContent = fmt((Date.now() - recT0) / 1000); }, 250);
-  };
-
-  stopRecording = async () => {
-    if (stopping || mode !== 'recording') return;
-    stopping = true; clearInterval(timer);
-    const duration = (Date.now() - recT0) / 1000;
-    mode = 'busy'; renderStage(); renderSide(); setBusy('Guardando la toma…', 0.15);
-    try {
-      await api('/api/clip/stop', { method: 'POST' });
-      const r = await nat('stop');
-      if (!r || !r.screen) throw new Error('No se grabó la pantalla. Revisa el permiso de «Grabación de pantalla» de Upload-it.');
-      setBusy('Guardando la toma…', 0.5);
-      await api('/api/clip/local', { method: 'POST', body: JSON.stringify({ kind: 'screen', path: r.screen.path, start: r.screen.start }) });
-      if (r.cam) await api('/api/clip/local', { method: 'POST', body: JSON.stringify({ kind: 'cam', path: r.cam.path, start: r.cam.start }) });
-      // La app ya grabó solo la zona: se monta entera.
-      await api('/api/clip/render', { method: 'POST', body: JSON.stringify({ crop: { x: 0, y: 0, w: 1, h: 1 }, layout: S.layout, corner: S.corner, duration }) });
-    } catch (e) { toast(msg(e)); mode = 'setup'; renderStage(); renderSide(); }
-  };
-
-  cancelRecording = async () => {
-    clearInterval(timer); stopping = true;
-    await nat('cancel').catch(() => {});
-    await api('/api/clip/cancel', { method: 'POST' }).catch(() => {});
-    mode = 'setup'; renderStage(); renderSide();
-  };
-
-  (async () => {
-    try {
-      const i = await nat('info');
-      nativeCams = i.cameras || [];
-      if (!S.screen) { S.screen = i.display; save(); }
-      if (!i.screenAccess) toast('Upload-it te pedirá permiso de «Grabación de pantalla» la primera vez.');
-    } catch (_) {}
-    if (S.audio === 'mic') { S.audio = 'master'; save(); }
-    if (S.crop && S.screen) { display = { native: true }; await refreshSnap(true); }
-    renderStage(); renderSide(); startCam();
-  })();
+  setInterval(() => { if (mode !== 'review') renderStage(); }, 700);
+  setInterval(refresh, 3000);
+  refresh();
 })();
 </script>
 <script>

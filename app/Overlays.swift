@@ -1,141 +1,148 @@
 import AppKit
 
-// MARK: - Selector de zona (como Mayús+Cmd+5)
-
 final class KeyableWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
 
-@MainActor
-final class ZonePicker {
-    private var windows: [NSWindow] = []
-    private var continuation: CheckedContinuation<[String: Any], Never>?
+// MARK: - Zona de grabación sobre la pantalla (oscurece todo menos el recuadro)
 
-    func pick(aspect: Double) async -> [String: Any] {
-        focusAbleton()
-        try? await Task.sleep(nanoseconds: 350_000_000)
-        return await withCheckedContinuation { (c: CheckedContinuation<[String: Any], Never>) in
-            continuation = c
-            for screen in NSScreen.screens {
-                let w = KeyableWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-                w.level = .screenSaver
-                w.isOpaque = false
-                w.backgroundColor = .clear
-                w.hasShadow = false
-                w.isReleasedWhenClosed = false
-                w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-                let v = PickView(frame: NSRect(origin: .zero, size: screen.frame.size))
-                v.aspect = aspect
-                v.displayID = screen.displayID
-                v.onDone = { [weak self] result in self?.finish(result) }
-                w.contentView = v
-                w.setFrame(screen.frame, display: true)
-                w.orderFrontRegardless()
-                windows.append(w)
-            }
-            NSApp.activate(ignoringOtherApps: true)
-            // La pantalla donde está el ratón recibe el teclado (Esc).
-            let mouse = NSEvent.mouseLocation
-            let target = windows.first { $0.frame.contains(mouse) } ?? windows.first
-            target?.makeKey()
-            target?.makeFirstResponder(target?.contentView)
-            NSCursor.crosshair.push()
-        }
-    }
-
-    private func finish(_ result: [String: Any]?) {
-        NSCursor.pop()
-        windows.forEach { $0.orderOut(nil) }
-        windows.removeAll()
-        continuation?.resume(returning: result ?? ["cancel": true])
-        continuation = nil
-    }
-}
-
-final class PickView: NSView {
-    var aspect: Double = 0
+final class SelectionView: NSView {
     var displayID: CGDirectDisplayID = CGMainDisplayID()
-    var onDone: (([String: Any]?) -> Void)?
-    private var start: NSPoint?
-    private var selection: NSRect?
+    var aspect: CGFloat = 9.0 / 16.0
+    var selection: NSRect? { didSet { needsDisplay = true; window?.invalidateCursorRects(for: self) } }
+    var onBegin: (() -> Void)?
+    var onChange: (() -> Void)?
+    var onEnter: (() -> Void)?
+    var onEscape: (() -> Void)?
+
+    private enum Drag { case create(NSPoint), move(NSPoint), resize(anchor: NSPoint) }
+    private var drag: Drag?
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .crosshair)
+        if let s = selection {
+            addCursorRect(s.insetBy(dx: 10, dy: 10), cursor: .openHand)
+            for c in corners(of: s) { addCursorRect(NSRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18), cursor: .crosshair) }
+        }
+    }
+
+    private func corners(of s: NSRect) -> [NSPoint] {
+        [NSPoint(x: s.minX, y: s.minY), NSPoint(x: s.maxX, y: s.minY), NSPoint(x: s.minX, y: s.maxY), NSPoint(x: s.maxX, y: s.maxY)]
+    }
+
+    /// Ajusta el recuadro a una proporción nueva manteniendo su centro y su altura.
+    func refit() {
+        guard let s = selection else { return }
+        var h = s.height, w = h * aspect
+        if w > bounds.width { w = bounds.width; h = w / aspect }
+        if h > bounds.height { h = bounds.height; w = h * aspect }
+        var r = NSRect(x: s.midX - w / 2, y: s.midY - h / 2, width: w, height: h)
+        r.origin.x = min(max(0, r.minX), bounds.width - w)
+        r.origin.y = min(max(0, r.minY), bounds.height - h)
+        selection = r
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let dim = NSBezierPath(rect: bounds)
-        if let s = selection {
-            dim.appendRect(s)
-            dim.windingRule = .evenOdd
-        }
-        NSColor(calibratedWhite: 0, alpha: 0.5).setFill()
+        if let s = selection { dim.appendRect(s); dim.windingRule = .evenOdd }
+        NSColor(calibratedWhite: 0, alpha: 0.45).setFill()
         dim.fill()
-
-        if let s = selection {
-            let edge = NSBezierPath(rect: s.insetBy(dx: -1, dy: -1))
-            edge.lineWidth = 2
-            NSColor.white.setStroke()
-            edge.stroke()
-            let size = "\(Int(s.width)) × \(Int(s.height))" as NSString
-            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-                                                        .foregroundColor: NSColor.white]
-            let sz = size.size(withAttributes: attrs)
-            let tag = NSRect(x: s.minX, y: max(4, s.minY - sz.height - 12), width: sz.width + 14, height: sz.height + 6)
-            NSColor(calibratedWhite: 0.08, alpha: 0.9).setFill()
-            NSBezierPath(roundedRect: tag, xRadius: 5, yRadius: 5).fill()
-            size.draw(at: NSPoint(x: tag.minX + 7, y: tag.minY + 3), withAttributes: attrs)
+        guard let s = selection else { return }
+        let edge = NSBezierPath(rect: s.insetBy(dx: -0.5, dy: -0.5))
+        edge.lineWidth = 1
+        edge.setLineDash([5, 4], count: 2, phase: 0)
+        NSColor.white.setStroke()
+        edge.stroke()
+        for c in corners(of: s) {
+            let dot = NSBezierPath(ovalIn: NSRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10))
+            NSColor.white.setFill(); dot.fill()
+            NSColor(calibratedWhite: 0, alpha: 0.3).setStroke(); dot.lineWidth = 1; dot.stroke()
         }
-
-        let text = "Arrastra sobre la parte de Ableton que quieres en el vídeo  ·  Esc para cancelar" as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 14, weight: .medium),
-                                                    .foregroundColor: NSColor.white]
-        let sz = text.size(withAttributes: attrs)
-        let pill = NSRect(x: (bounds.width - sz.width) / 2 - 18, y: bounds.height - 100, width: sz.width + 36, height: 40)
-        NSColor(calibratedWhite: 0.08, alpha: 0.92).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 10, yRadius: 10).fill()
-        text.draw(at: NSPoint(x: pill.minX + 18, y: pill.minY + (40 - sz.height) / 2), withAttributes: attrs)
     }
 
     override func mouseDown(with event: NSEvent) {
-        start = convert(event.locationInWindow, from: nil)
-        selection = nil
-        needsDisplay = true
+        let p = convert(event.locationInWindow, from: nil)
+        onBegin?()
+        window?.makeKey()
+        if let s = selection, let corner = corners(of: s).first(where: { hypot($0.x - p.x, $0.y - p.y) < 14 }) {
+            drag = .resize(anchor: NSPoint(x: corner.x == s.minX ? s.maxX : s.minX, y: corner.y == s.minY ? s.maxY : s.minY))
+        } else if let s = selection, s.contains(p) {
+            drag = .move(NSPoint(x: p.x - s.minX, y: p.y - s.minY))
+            NSCursor.closedHand.set()
+        } else {
+            drag = .create(p)
+            selection = nil
+        }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let s = start else { return }
         let p = convert(event.locationInWindow, from: nil)
         let W = bounds.width, H = bounds.height
-        let sx: CGFloat = p.x < s.x ? -1 : 1, sy: CGFloat = p.y < s.y ? -1 : 1
-        var w = abs(p.x - s.x), h = abs(p.y - s.y)
-        if aspect > 0 { h = max(h, w / aspect); w = h * aspect }
-        let maxW = sx > 0 ? W - s.x : s.x, maxH = sy > 0 ? H - s.y : s.y
-        if w > maxW { w = maxW; if aspect > 0 { h = w / aspect } }
-        if h > maxH { h = maxH; if aspect > 0 { w = h * aspect } }
-        selection = NSRect(x: sx > 0 ? s.x : s.x - w, y: sy > 0 ? s.y : s.y - h, width: w, height: h)
-        needsDisplay = true
+        switch drag {
+        case .move(let o)?:
+            guard var s = selection else { return }
+            s.origin.x = min(max(0, p.x - o.x), W - s.width)
+            s.origin.y = min(max(0, p.y - o.y), H - s.height)
+            selection = s
+        case .create(let a)?, .resize(let a)?:
+            let sx: CGFloat = p.x < a.x ? -1 : 1, sy: CGFloat = p.y < a.y ? -1 : 1
+            var w = abs(p.x - a.x), h = abs(p.y - a.y)
+            h = max(h, w / aspect); w = h * aspect
+            let maxW = sx > 0 ? W - a.x : a.x, maxH = sy > 0 ? H - a.y : a.y
+            if w > maxW { w = maxW; h = w / aspect }
+            if h > maxH { h = maxH; w = h * aspect }
+            selection = NSRect(x: sx > 0 ? a.x : a.x - w, y: sy > 0 ? a.y : a.y - h, width: w, height: h)
+        case nil: break
+        }
+        onChange?()
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let s = selection, s.width >= 40, s.height >= 40 else {
-            start = nil; selection = nil; needsDisplay = true
-            return
-        }
-        let W = bounds.width, H = bounds.height
-        onDone?(["x": s.minX / W, "y": (H - s.maxY) / H, "w": s.width / W, "h": s.height / H,
-                 "screen": Int(displayID), "sw": W, "sh": H])
+        drag = nil
+        if let s = selection, s.width < 40 || s.height < 40 { selection = nil }
+        onChange?()
     }
-
-    override func rightMouseDown(with event: NSEvent) { onDone?(nil) }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 53: onDone?(nil)                         // Esc
-        case 36, 76: mouseUp(with: event)             // Enter
+        case 53: onEscape?()
+        case 36, 76: onEnter?()
         default: super.keyDown(with: event)
         }
+    }
+}
+
+// MARK: - Iconos de la mini barra (dibujados, estilo de los de macOS)
+
+enum ToolIcons {
+    static func layout(_ kind: String) -> NSImage {
+        let img = NSImage(size: NSSize(width: 26, height: 22), flipped: false) { _ in
+            let frame = NSRect(x: 7.5, y: 1.5, width: 11, height: 19)
+            let outline = NSBezierPath(roundedRect: frame, xRadius: 2.2, yRadius: 2.2)
+            outline.lineWidth = 1.6
+            NSColor.black.set()
+            switch kind {
+            case "esquina":
+                outline.stroke()
+                NSBezierPath(roundedRect: NSRect(x: 12.3, y: 13.6, width: 4.4, height: 5.2), xRadius: 1.2, yRadius: 1.2).fill()
+            case "arriba":
+                outline.stroke()
+                NSGraphicsContext.saveGraphicsState()
+                outline.addClip()
+                NSRect(x: frame.minX, y: 12, width: frame.width, height: 9).fill()
+                NSGraphicsContext.restoreGraphicsState()
+            default:
+                outline.setLineDash([2.4, 1.8], count: 2, phase: 0)
+                outline.stroke()
+            }
+            return true
+        }
+        img.isTemplate = true
+        return img
     }
 }
 
@@ -144,7 +151,6 @@ final class PickView: NSView {
 @MainActor
 final class FrameOverlay {
     private var window: NSWindow?
-    private var view: FrameView?
 
     func show(around zone: NSRect, countdown: Int) async {
         hide()
@@ -164,7 +170,6 @@ final class FrameOverlay {
         w.setFrame(frame, display: true)
         w.orderFrontRegardless()
         window = w
-        view = v
         var n = countdown
         while n > 0 {
             v.number = n
@@ -180,7 +185,6 @@ final class FrameOverlay {
     func hide() {
         window?.orderOut(nil)
         window = nil
-        view = nil
     }
 }
 
@@ -203,4 +207,44 @@ final class FrameView: NSView {
         let sz = s.size(withAttributes: attrs)
         s.draw(at: NSPoint(x: inner.midX - sz.width / 2, y: inner.midY - sz.height / 2), withAttributes: attrs)
     }
+}
+
+// MARK: - Ventanas flotantes (mini barra y pastilla de grabación)
+
+final class FloatingPanel: NSPanel {
+    init(size: NSSize) {
+        super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        isFloatingPanel = true
+        becomesKeyOnlyIfNeeded = true
+        isReleasedWhenClosed = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+    }
+    override var canBecomeKey: Bool { true }
+}
+
+func hudBackground(radius: CGFloat) -> NSVisualEffectView {
+    let v = NSVisualEffectView()
+    v.material = .hudWindow
+    v.blendingMode = .behindWindow
+    v.state = .active
+    v.appearance = NSAppearance(named: .darkAqua)
+    v.wantsLayer = true
+    v.layer?.cornerRadius = radius
+    v.layer?.masksToBounds = true
+    v.layer?.borderWidth = 0.5
+    v.layer?.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
+    return v
+}
+
+func toolDivider() -> NSView {
+    let v = NSBox()
+    v.boxType = .separator
+    v.translatesAutoresizingMaskIntoConstraints = false
+    v.heightAnchor.constraint(equalToConstant: 26).isActive = true
+    return v
 }
