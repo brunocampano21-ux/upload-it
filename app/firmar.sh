@@ -34,6 +34,11 @@ CNF
 fi
 if [ -s "$DIR/huella" ]; then
   security unlock-keychain -p "$(cat "$DIR/clave")" "$KC" 2>/dev/null
-  if codesign --force --deep --keychain "$KC" -s "$(cat "$DIR/huella")" "$APP" >>"$LOG" 2>&1; then exit 0; fi
+  # codesign solo encuentra la identidad si el llavero está en la lista; se añade un momento y se deja como estaba.
+  eval "OLD=($(security list-keychains -d user))"
+  security list-keychains -d user -s "$KC" "${OLD[@]}"
+  codesign --force --deep --keychain "$KC" -s "$(cat "$DIR/huella")" "$APP" >>"$LOG" 2>&1; R=$?
+  security list-keychains -d user -s "${OLD[@]}"
+  [ $R -eq 0 ] && exit 0
 fi
 codesign --force --deep -s - "$APP"   # si algo falla, firma normal
