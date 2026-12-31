@@ -28,7 +28,7 @@ CNF
   security create-keychain -p "$PW" "$KC" >>"$LOG" 2>&1 &&
   security set-keychain-settings "$KC" >>"$LOG" 2>&1 &&
   security import "$DIR/f.p12" -k "$KC" -P "$PW" -T /usr/bin/codesign >>"$LOG" 2>&1 &&
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC" >>"$LOG" 2>&1 &&
+  { security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PW" "$KC" >>"$LOG" 2>&1; true; } &&
   "$SSL" x509 -in "$DIR/c.pem" -noout -fingerprint -sha1 | sed 's/.*=//;s/://g' > "$DIR/huella"
   rm -f "$DIR/k.pem" "$DIR/f.p12" "$DIR/c.cnf"
 fi
