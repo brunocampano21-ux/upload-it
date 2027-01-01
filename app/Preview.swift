@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreMedia
 import ImageIO
 import ScreenCaptureKit
 
@@ -21,6 +22,12 @@ final class PreviewController {
     private let note = NSTextField(labelWithString: "")
     private var timer: Timer?
     private var busy = false
+    private var stream: SCStream?
+    private var feed: PreviewFeed?
+    private var streamKey = ""
+    private var streamDisplay: CGDirectDisplayID = 0
+    private var generation = 0
+    private var retryAfter = Date.distantPast
     private var zone: (() -> Zone?)?
     private let queue = DispatchQueue(label: "uploadit.preview.camera")
 
@@ -32,7 +39,7 @@ final class PreviewController {
         tick()
         panel?.orderFrontRegardless()
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
     }
@@ -41,6 +48,7 @@ final class PreviewController {
         timer?.invalidate(); timer = nil
         stopCamera()
         stopMeme()
+        stopStream()
         panel?.orderOut(nil)
         panel = nil
     }
@@ -114,7 +122,7 @@ final class PreviewController {
         note.stringValue = !CGPreflightScreenCaptureAccess() ? "Falta el permiso de pantalla"
             : camWanted && meme.isEmpty && AVCaptureDevice.authorizationStatus(for: .video) != .authorized ? "Falta el permiso de cámara"
             : "Vista previa · \(Prefs.formatLabel)"
-        snapshot(z)
+        mirror(z)
     }
 
     /// A la derecha de la pantalla; a la izquierda si taparía la zona elegida.
@@ -125,29 +133,63 @@ final class PreviewController {
         panel.setFrame(NSRect(x: x, y: v.midY - size.height / 2, width: size.width, height: size.height), display: true)
     }
 
-    private func snapshot(_ z: Zone) {
-        guard !busy, CGPreflightScreenCaptureAccess() else { return }
-        busy = true
+    /// La zona en directo, a 60 imágenes por segundo. Si mueves el recuadro, solo se ajusta la captura.
+    private func mirror(_ z: Zone) {
+        guard !busy, Date() > retryAfter, CGPreflightScreenCaptureAccess() else { return }
         let target = screenLayer.frame.size
+        let w = max(2, Int(target.width * 2)), h = max(2, Int(target.height * 2))
+        let key = "\(z.display) \(z.crop) \(w) \(h)"
+        guard key != streamKey || stream == nil else { return }
+        busy = true
+        let current = generation
         Task { @MainActor in
             defer { busy = false }
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-                  let display = content.displays.first(where: { $0.displayID == z.display }) else { return }
-            let mine = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
-            let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
-            let cfg = SCStreamConfiguration()
-            let dw = CGFloat(display.width), dh = CGFloat(display.height)
-            cfg.sourceRect = CGRect(x: z.crop.minX * dw, y: z.crop.minY * dh, width: z.crop.width * dw, height: z.crop.height * dh).integral
-            cfg.width = max(2, Int(target.width * 2))
-            cfg.height = max(2, Int(target.height * 2))
-            cfg.showsCursor = true
-            if let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg) {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                screenLayer.contents = image
-                CATransaction.commit()
+            do {
+                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                guard let display = content.displays.first(where: { $0.displayID == z.display }) else { return }
+                let cfg = SCStreamConfiguration()
+                let dw = CGFloat(display.width), dh = CGFloat(display.height)
+                cfg.sourceRect = CGRect(x: z.crop.minX * dw, y: z.crop.minY * dh, width: z.crop.width * dw, height: z.crop.height * dh).integral
+                cfg.width = w
+                cfg.height = h
+                cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+                cfg.pixelFormat = kCVPixelFormatType_32BGRA
+                cfg.queueDepth = 5
+                cfg.showsCursor = true
+                if let s = stream, streamDisplay == z.display {
+                    try await s.updateConfiguration(cfg)
+                } else {
+                    if let old = stream { stream = nil; try? await old.stopCapture() }
+                    let mine = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
+                    let filter = SCContentFilter(display: display, excludingApplications: mine, exceptingWindows: [])
+                    let output = PreviewFeed(layer: screenLayer)
+                    output.onStop = { [weak self] in
+                        Task { @MainActor in self?.stream = nil; self?.retryAfter = Date().addingTimeInterval(1) }
+                    }
+                    let s = SCStream(filter: filter, configuration: cfg, delegate: output)
+                    try s.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
+                    try await s.startCapture()
+                    // La vista previa pudo cerrarse mientras arrancaba.
+                    guard current == generation else { try? await s.stopCapture(); return }
+                    stream = s
+                    feed = output
+                    streamDisplay = z.display
+                }
+                if current == generation { streamKey = key }
+            } catch {
+                NSLog("Upload-it: vista previa: \(error.localizedDescription)")
+                retryAfter = Date().addingTimeInterval(1)
+                stopStream()
             }
         }
+    }
+
+    private func stopStream() {
+        generation += 1
+        streamKey = ""
+        feed = nil
+        if let s = stream { Task { try? await s.stopCapture() } }
+        stream = nil
     }
 
     private func updateMeme(_ path: String) {
@@ -229,4 +271,31 @@ final class PreviewController {
         session = nil
         cameraKey = ""
     }
+}
+
+/// Recibe los fotogramas de la captura y los pinta en la vista previa.
+private final class PreviewFeed: NSObject, SCStreamOutput, SCStreamDelegate {
+    let queue = DispatchQueue(label: "uploadit.preview.screen", qos: .userInteractive)
+    var onStop: (() -> Void)?
+    private let layer: CALayer
+
+    init(layer: CALayer) { self.layer = layer }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sampleBuffer.isValid,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete,
+              let pixels = CMSampleBufferGetImageBuffer(sampleBuffer),
+              let surface = CVPixelBufferGetIOSurface(pixels)?.takeUnretainedValue() else { return }
+        let layer = self.layer
+        DispatchQueue.main.async {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.contents = surface
+            CATransaction.commit()
+            _ = pixels              // el búfer sigue vivo hasta que se ha pintado
+        }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) { onStop?() }
 }
