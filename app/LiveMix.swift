@@ -36,7 +36,6 @@ final class LiveMix {
         self.plan = plan
         url = FileManager.default.temporaryDirectory.appendingPathComponent("uploadit-video-\(Int(Recorder.now())).mp4")
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        writer.shouldOptimizeForNetworkUse = true
         input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: plan.width,

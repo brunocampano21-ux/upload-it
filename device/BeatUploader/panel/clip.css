@@ -53,9 +53,9 @@
   /* Cómo se verá en cada app (aproximado) */
   .review{align-content:center;justify-items:center;gap:12px;padding:16px}
   .vhead{display:grid;justify-items:center;gap:6px}
-  .mock .phone{cursor:zoom-in}
+  .mock .phone{cursor:pointer}
   #fsv{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:0;background:#000}
-  #fsv.mock .phone{height:94vh;max-height:none;min-height:0;cursor:zoom-out}
+  #fsv.mock .phone{height:94vh;max-height:none;min-height:0}
   #fsv.review:not(.mock) video.main{height:94vh;max-width:96vw;width:auto}
   #fsx{display:none;position:fixed;z-index:51;top:14px;right:16px;border:0;border-radius:16px;padding:8px 16px;font-size:13px;font-weight:500;background:#2a2a2a;color:#fff;cursor:pointer}
   body.fs #fsx{display:block}
@@ -198,3 +198,9 @@
     .side{border-left:0;border-top:1px solid var(--line-soft);max-height:none}
     .stage{min-height:360px}
   }
+  /* Que se sienta como una app: no se selecciona el texto de la interfaz y los botones responden al pulsar. */
+  body{-webkit-user-select:none;user-select:none}
+  input,textarea,.prow .m{-webkit-user-select:text;user-select:text}
+  button,.btn{transition:transform .08s,filter .12s,background-color .12s,border-color .12s}
+  button:not(:disabled):active,a.btn:active{transform:scale(.96)}
+  .mock .phone.paused::after{content:"";position:absolute;left:50%;top:50%;margin:-8cqw 0 0 -6cqw;border-style:solid;border-width:8cqw 0 8cqw 14cqw;border-color:transparent transparent transparent rgba(255,255,255,.85);filter:drop-shadow(0 2px 8px rgba(0,0,0,.6));z-index:5;pointer-events:none}

@@ -74,8 +74,8 @@ function buildReview(st) {
     <div class="vsub" id="vsub"></div></div>`;
   st.querySelectorAll('.vtabs button').forEach((b) => b.onclick = () => { vsel.app = b.dataset.v; vsel.profile = false; store.set('view', vsel.app); applyView(); });
   const v = $('#final');
-  // Clic en la vista previa: ampliarla.
-  rv.querySelector('.phone').onclick = openBig;
+  // Clic en la vista previa: pausa o sigue. Para verlo grande está «Ampliar».
+  rv.querySelector('.phone').onclick = phoneClick;
   v.onloadedmetadata = applyView;
   applyView();
 }
@@ -133,6 +133,15 @@ function appUI(app, user) {
     ${at('', tab(HOME) + tab('<circle cx="12" cy="12" r="9"/><path class="pfill" d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
 }
 const zoomWindow = (on) => { if (NB) nat('zoom', { on }).catch(() => {}); };
+// El vídeo que se está viendo: el ampliado si lo hay.
+const shown = () => $('#fsv video.main') || $('#final');
+function playPause(v) { if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); }
+// En las vistas de cada app no hay controles: se marca cuándo está en pausa.
+for (const ev of ['play', 'pause']) document.addEventListener(ev, (e) => {
+  const phone = e.target.closest && e.target.closest('.phone');
+  if (phone && e.target.matches('video.main')) phone.classList.toggle('paused', e.type === 'pause');
+}, true);
+function phoneClick(e) { const v = e.currentTarget.querySelector('video.main'); if (v && !v.controls) playPause(v); }
 function openBig() {
   const rv = $('#rv'); if (!rv || $('#fsv')) return;
   const box = document.createElement('div');
@@ -141,22 +150,36 @@ function openBig() {
   document.body.appendChild(box);
   document.body.classList.add('fs');
   const copy = box.querySelector('video.main'), original = $('#final');
+  const at = original.currentTime, stopped = original.paused;
   original.pause();
   copy.removeAttribute('id'); copy.muted = false; copy.loop = true; copy.controls = !box.classList.contains('mock');
-  copy.play().catch(() => {});
-  box.onclick = (e) => { if (box.classList.contains('mock') || e.target === box) closeBig(); };
+  copy.addEventListener('loadedmetadata', () => { copy.currentTime = at; if (!stopped) copy.play().catch(() => {}); }, { once: true });
+  box.querySelector('.phone').onclick = phoneClick;
+  box.onclick = (e) => { if (e.target === box) closeBig(); };
   zoomWindow(true);
 }
 function closeBig() {
   const box = $('#fsv'); if (!box) return;
+  const copy = box.querySelector('video.main'), v = $('#final');
+  if (v) { v.currentTime = copy.currentTime; if (!copy.paused) v.play().catch(() => {}); }
   box.remove();
   document.body.classList.remove('fs');
   zoomWindow(false);
-  const v = $('#final'); if (v && vsel.app !== 'video') v.play().catch(() => {});
 }
 document.body.insertAdjacentHTML('beforeend', '<button id="fsx" type="button">Salir (Esc)</button>');
 document.getElementById('fsx').onclick = closeBig;
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBig(); });
+// Teclado: espacio pausa o sigue, flechas saltan 5 s, Esc cierra la vista ampliada.
+const typing = (el) => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type !== 'checkbox'));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') return closeBig();
+  const v = shown();
+  if (!v || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || $('dialog[open]')) return;
+  if (e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) playPause(v); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); v.currentTime += e.key === 'ArrowLeft' ? -5 : 5; }
+}, true);
+window.addEventListener('keyup', (e) => { if (e.code === 'Space' && shown() && !typing(e.target)) e.preventDefault(); }, true);
+// Como una app: sin menú de página web al hacer clic derecho.
+document.addEventListener('contextmenu', (e) => { if (!typing(e.target)) e.preventDefault(); });
 function applyView() {
   const rv = $('#rv'), v = $('#final'); if (!rv || !v) { closeBig(); return; }
   const app = VIEWS.some(([k]) => k === vsel.app) ? vsel.app : 'video';
@@ -214,7 +237,7 @@ function reviewHTML() {
       ${t.stage === 'running' ? `<div class="bar"><i style="width:${Math.round(t.progress * 100)}%"></i></div>` : ''}
       <div class="m">${esc(t.message)}${t.url ? ` · <a href="${esc(t.url)}" target="_blank">Abrir</a>` : ''}</div></div>`).join('') : '';
   return `
-  <div class="take"><div><b>Toma ${srv.final.n}</b><span>${fmt(srv.final.duration)}</span></div></div>
+  <div class="take"><div><b>Toma ${srv.final.n}</b><span>${fmt(srv.final.duration)}</span>${srv.final.readyIn ? `<span>· lista en ${String(srv.final.readyIn).replace('.', ',')} s${srv.final.live ? '' : ' (montada después)'}</span>` : ''}</div></div>
   <div class="acts3">
     <button class="btn" id="del" ${running ? 'disabled' : ''}>Borrar</button>
     <button class="btn" id="redo" ${running ? 'disabled' : ''}>Repetir</button>
@@ -239,7 +262,11 @@ function reviewHTML() {
   </div>` : ''}`;
 }
 function renderSide() {
-  const side = $('#side');
+  const side = $('#side'), y = side.scrollTop;
+  drawSide(side);
+  side.scrollTop = y;      // al actualizarse no salta arriba
+}
+function drawSide(side) {
   if (mode === 'review' && srv.final) { side.innerHTML = reviewHTML(); bindReview(); return; }
   const p = prefs, row = (k, v) => `<div class="prow"><div class="top"><b>${k}</b><span>${esc(v)}</span></div></div>`;
   side.innerHTML = (NB ? `<div><p class="lbl">Ajustes del clip</p><div class="progress">
@@ -329,7 +356,13 @@ async function poll(force) {
 }
 renderStage(); renderSide(); poll(true);
 // Gastar poco: si la app no se ve no se consulta nada, y al irte a otra ventana se para el vídeo.
-setInterval(() => { if (!(NB && document.hidden)) poll(); }, 700);
+// Mientras se monta se pregunta más a menudo, para que salga en cuanto esté.
+let last = 0;
+setInterval(() => {
+  if (NB && document.hidden) return;
+  const busy = ['uploading', 'rendering'].includes(srv.stage);
+  if (busy || Date.now() - last >= 700) { last = Date.now(); poll(); }
+}, 200);
 let paused = [];
 const rest = () => { document.querySelectorAll('video.main').forEach((v) => { if (!v.paused) { v.pause(); paused.push(v); } }); };
 const wake = () => { if (document.hidden) return; paused.forEach((v) => v.isConnected && v.play().catch(() => {})); paused = []; };

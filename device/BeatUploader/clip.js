@@ -130,7 +130,10 @@ module.exports = function createClip(ctx) {
   async function keepTake(id, out) {
     const duration = await mediaDuration(out);
     if (duration < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
-    const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration };
+    const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration,
+      // Cuánto has esperado desde «Parar», para saber cuándo va lento.
+      readyIn: clip.stoppedAt ? Math.round((Date.now() - clip.stoppedAt) / 100) / 10 : 0, live: !!clip.media.video };
+    log(`Clip listo en ${take.readyIn} s (${take.live ? 'al momento' : 'montado después'}, ${duration.toFixed(0)} s de vídeo)`);
     clip.takes.push(take);
     saveTakes();
     clip.final = take;
@@ -351,7 +354,7 @@ module.exports = function createClip(ctx) {
     return {
       stage: clip.stage, message: clip.message, progress: clip.progress, stopRequested: clip.stopRequested,
       recordingAudio: !!clip.rec, audioMode: clip.audioMode,
-      final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration },
+      final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration, readyIn: clip.final.readyIn, live: clip.final.live },
       takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration })),
       publish: clip.publish, inAbleton: !!maxApi, youtube: ytConnected(), channel: ytChannel(), name: beatName(),
       instagram: ig ? { connected: true, username: ig.username, page: ig.page } : { connected: false },
@@ -373,7 +376,7 @@ module.exports = function createClip(ctx) {
       send(res, 200, { ok: true, audioStart: audioStartAt }); return true;
     }
     if (m === 'POST' && p === '/api/clip/stop') {
-      clip.stage = 'uploading'; clip.message = 'Guardando la toma…';
+      clip.stage = 'uploading'; clip.message = 'Guardando la toma…'; clip.stoppedAt = Date.now();
       try { if (clip.rec) clip.audio = await audioStop(); }
       catch (e) { clip.stage = 'error'; clip.message = e.message; send(res, 500, { error: e.message }); return true; }
       send(res, 200, { ok: true }); return true;

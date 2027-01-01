@@ -63,6 +63,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     func bringBack() {
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(web)       // que el teclado funcione sin tener que hacer clic antes
         activateApp()
     }
 
@@ -84,6 +85,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
         window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
+        window?.makeFirstResponder(web)
         activateApp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             guard !NSApp.isActive else { return }
