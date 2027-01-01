@@ -108,12 +108,11 @@ final class CaptureController: NSObject {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
             // Pantalla y cámara (o meme) salen juntas mientras grabas. Si el meme no se puede leer, se monta al final.
             var live: LiveMix.Plan?
-            let meme = Prefs.liveMix && !memeUsed.isEmpty ? await MemeSource(url: URL(fileURLWithPath: memeUsed)) : nil
-            if Prefs.liveMix && (memeUsed.isEmpty || meme != nil) {
+            let meme = !memeUsed.isEmpty ? await MemeSource(url: URL(fileURLWithPath: memeUsed)) : nil
+            if memeUsed.isEmpty || meme != nil {
                 let out = Prefs.outSize, fps = Prefs.fps
                 let auto = min(30, max(6, 12 * Double(out.w * out.h) * (fps == 60 ? 1.5 : 1) / (1080 * 1920)))
-                let mbps = Prefs.mbps > 0 ? Double(Prefs.mbps) : auto
-                live = LiveMix.Plan(width: out.w, height: out.h, fps: fps, bitrate: Int(mbps * 1_000_000),
+                live = LiveMix.Plan(width: out.w, height: out.h, fps: fps, bitrate: Int(auto * 1_000_000),
                                     layout: layout, corner: Prefs.corner, camera: overlayOn, meme: meme)
             }
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
@@ -248,7 +247,7 @@ final class CaptureController: NSObject {
             }
             let out = Prefs.outSize
             try await Server.post("api/clip/render", ["crop": ["x": 0, "y": 0, "w": 1, "h": 1], "layout": layout,
-                                                      "size": ["w": out.w, "h": out.h], "fps": Prefs.fps, "mbps": Prefs.mbps,
+                                                      "size": ["w": out.w, "h": out.h], "fps": Prefs.fps,
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
             if cameraWanted && (video == nil ? r["cam"] == nil : r["camMissing"] != nil) {

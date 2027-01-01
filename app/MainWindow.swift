@@ -2,13 +2,14 @@ import AppKit
 import WebKit
 
 @MainActor
-final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSDraggingSource {
     private var web: WKWebView!
     private var bridge: Bridge!
     private var base: URL?
     private var retry: Timer?
     private var lastDownload: URL?
     private var pending = ""
+    private var lastDrag: NSEvent?
 
     init() {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 760),
@@ -37,7 +38,36 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
         web.uiDelegate = self
         web.underPageBackgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1)
         w.contentView = web
+        // Para arrastrar una toma fuera hace falta el último movimiento del ratón con el botón pulsado.
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDragged) { [weak self] e in
+            if e.window === self?.window { self?.lastDrag = e }
+            return e
+        }
     }
+
+    // MARK: arrastrar una toma al Finder, a AirDrop o a un chat
+
+    func dragTake(path: String, n: Int) {
+        let src = URL(fileURLWithPath: path)
+        guard src.lastPathComponent.range(of: #"^toma-\d+\.mp4$"#, options: .regularExpression) != nil,
+              FileManager.default.fileExists(atPath: src.path),
+              NSEvent.pressedMouseButtons & 1 == 1, let e = lastDrag, let web else { return }
+        // Se arrastra una copia con un nombre que se entienda.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Upload-it", isDirectory: true)
+        let copy = dir.appendingPathComponent("Toma \(n).mp4")
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: copy)
+            try FileManager.default.copyItem(at: src, to: copy)
+        } catch { return }
+        let item = NSDraggingItem(pasteboardWriter: copy as NSURL)
+        let p = web.convert(e.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: p.x - 32, y: p.y - 32, width: 64, height: 64),
+                              contents: NSWorkspace.shared.icon(forFile: copy.path))
+        web.beginDraggingSession(with: [item], event: e, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
 
     required init?(coder: NSCoder) { fatalError("no se usa") }
 

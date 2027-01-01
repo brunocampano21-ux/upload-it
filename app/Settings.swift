@@ -71,7 +71,6 @@ enum Prefs {
                info: "Toda tu pantalla sin recortar nada. En YouTube puede verse con una franja fina a los lados."),
     ] }
     static var format: String { get { d.string(forKey: "format") ?? "9x16" } set { d.set(newValue, forKey: "format") } }
-    static var liveMix: Bool { d.object(forKey: "liveMix") == nil ? true : d.bool(forKey: "liveMix") }
     static var preview: Bool { get { d.bool(forKey: "preview") } set { d.set(newValue, forKey: "preview") } }
     static var customW: Int { get { even(d.integer(forKey: "customW"), 1080) } set { d.set(newValue, forKey: "customW") } }
     static var customH: Int { get { even(d.integer(forKey: "customH"), 1920) } set { d.set(newValue, forKey: "customH") } }
@@ -81,11 +80,8 @@ enum Prefs {
 
     static let resolutions: [(Int, String)] = [(720, "720p"), (1080, "1080p"), (1440, "1440p")]
     static let frameRates: [(Int, String)] = [(30, "30 fps"), (60, "60 fps")]
-    static let bitrates: [(Int, String)] = [(0, "Automático"), (8, "8 Mbps · unos 60 MB por minuto"),
-                                            (12, "12 Mbps · unos 90 MB por minuto"), (20, "20 Mbps · unos 150 MB por minuto")]
     static var res: Int { let v = d.integer(forKey: "res"); return resolutions.contains { $0.0 == v } ? v : 1080 }
     static var fps: Int { d.integer(forKey: "fps") == 60 ? 60 : 30 }
-    static var mbps: Int { let v = d.integer(forKey: "mbps"); return bitrates.contains { $0.0 == v } ? v : 0 }
 
     /// Tamaño de un formato a la resolución elegida (las medidas de la lista son las de 1080p).
     static func scaled(_ w: Int, _ h: Int) -> (w: Int, h: Int) {
@@ -117,94 +113,28 @@ enum Prefs {
 }
 
 struct SettingsView: View {
-    @AppStorage("layout") private var layout = "esquina"
-    @AppStorage("corner") private var corner = "ad"
-    @AppStorage("camOn") private var camOn = true
-    @AppStorage("camID") private var camID = ""
-    @AppStorage("audio") private var audio = "master"
-    @AppStorage("mic") private var mic = false
-    @AppStorage("micID") private var micID = ""
     @AppStorage("countdown") private var countdown = true
     @AppStorage("shortcut") private var shortcut = "cmdShift6"
     @AppStorage("autoUpdate") private var autoUpdate = true
-    @AppStorage("format") private var format = "9x16"
-    @AppStorage("customW") private var customW = 1080
-    @AppStorage("customH") private var customH = 1920
     @AppStorage("res") private var res = 1080
     @AppStorage("fps") private var fps = 30
-    @AppStorage("mbps") private var mbps = 0
-    @AppStorage("liveMix") private var liveMix = true
     @ObservedObject private var updater = Updater.shared
-    @State private var cameras: [[String: Any]] = Recorder.cameras()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         Form {
-            Section("Clip vertical") {
-                Picker("Diseño", selection: $layout) {
-                    ForEach(Prefs.layouts, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                if layout == "esquina" {
-                    Picker("Esquina de la cámara", selection: $corner) {
-                        ForEach(Prefs.corners, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                }
-                if layout != "pantalla" {
-                    Toggle("Cámara", isOn: $camOn)
-                    if camOn {
-                        Picker("Qué cámara", selection: $camID) {
-                            Text("La predeterminada").tag("")
-                            ForEach(cameras.indices, id: \.self) { i in
-                                Text(cameras[i]["name"] as? String ?? "Cámara").tag(cameras[i]["id"] as? String ?? "")
-                            }
-                        }
-                    }
-                }
-                Picker("Sonido", selection: $audio) {
-                    Text("Máster de Ableton").tag("master")
-                    Text("Sin sonido").tag("none")
-                }
-                Picker("Micrófono (hablar en el vídeo)", selection: Binding(
-                    get: { mic ? micID : "none" },
-                    set: { mic = $0 != "none"; if $0 != "none" { micID = $0 } })) {
-                    Text("Sin micrófono").tag("none")
-                    Text("El predeterminado del Mac").tag("")
-                    ForEach(MicCapture.devices(), id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
-                }
-                Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
-                Picker("Tamaño del vídeo", selection: $format) {
-                    ForEach(Prefs.formats, id: \.id) { f in
-                        let s = Prefs.scaled(f.w, f.h)
-                        Text("\(f.name) · \(s.w)×\(s.h)").tag(f.id)
-                    }
-                    Text("Personalizado").tag("custom")
-                }
-                if format == "custom" {
-                    HStack {
-                        TextField("Ancho", value: $customW, format: .number.grouping(.never)).frame(width: 80)
-                        Text("×")
-                        TextField("Alto", value: $customH, format: .number.grouping(.never)).frame(width: 80)
-                        Text("píxeles").foregroundStyle(.secondary)
-                    }
-                }
-                Text((Prefs.formats.first { $0.id == format })?.info ?? "El tamaño que tú quieras, entre 240 y 3840 píxeles por lado.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
             Section("Calidad del clip") {
-                Toggle("Montar mientras grabo (el clip sale al momento)", isOn: $liveMix)
                 Picker("Resolución", selection: $res) {
                     ForEach(Prefs.resolutions, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 Picker("Fotogramas", selection: $fps) {
                     ForEach(Prefs.frameRates, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Picker("Bitrate", selection: $mbps) {
-                    ForEach(Prefs.bitrates, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                Text("Para redes, 1080p es lo recomendable: 1440p y 60 fps pesan más, cargan más el Mac y cada red puede reducirlos. El tamaño personalizado no cambia con la resolución.")
+                Text("1080p y 30 fps es lo recomendable para redes.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("General") {
+                Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
                 Picker("Atajo para grabar", selection: $shortcut) {
                     ForEach(Prefs.shortcuts, id: \.0) { Text($0.1).tag($0.0) }
                 }
@@ -240,8 +170,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 680)
-        .onAppear { cameras = Recorder.cameras(); atLogin = SMAppService.mainApp.status == .enabled }
+        .frame(width: 520, height: 600)
+        .onAppear { atLogin = SMAppService.mainApp.status == .enabled }
     }
 }
 
@@ -257,7 +187,7 @@ final class SettingsWindow {
 
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes de Upload-it"
             w.isReleasedWhenClosed = false

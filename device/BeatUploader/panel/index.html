@@ -37,14 +37,6 @@
   .chan img,.chan .av{width:28px;height:28px;border-radius:50%;background:#555;display:grid;place-items:center;font-weight:700;color:#fff}
 
   /* Pasos */
-  .steps{display:grid;grid-template-columns:repeat(4,1fr);padding:10px 48px 0;position:relative}
-  .steps::before{content:"";position:absolute;left:calc(48px + 12.5%);right:calc(48px + 12.5%);top:40px;height:2px;background:var(--line)}
-  .step{background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 0 4px;color:var(--muted);font-size:13px;font-weight:500;position:relative;z-index:1}
-  .step .dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);background:var(--modal);display:grid;place-items:center;font-size:12px}
-  .step.on{color:var(--text)}
-  .step.on .dot{border:4px solid var(--text);background:var(--modal)}
-  .step.ok .dot{border-color:var(--text);background:var(--text);color:var(--modal)}
-  .step.ok .dot::after{content:"✓";font-weight:700}
   .rule{height:1px;background:var(--line-soft);margin-top:14px}
 
   /* Cuerpo */
@@ -161,11 +153,12 @@
   @media (max-width:760px){
     .body{grid-template-columns:1fr;max-height:none}
     .pv{position:static;order:-1}
-    .steps{padding:10px 8px 0}
-    .steps::before{left:12.5%;right:12.5%}
     .drops{grid-template-columns:1fr}
     .head .chip{display:none}
   }
+  details#more{border-top:1px solid var(--line-soft);padding-top:12px}
+  details#more summary{cursor:pointer;font-weight:500;color:var(--muted);margin-bottom:12px}
+  details#more select{width:100%;height:38px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:0 10px;font:inherit}
 </style>
 <script>if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit) document.documentElement.classList.add('app');</script>
 </head>
@@ -178,16 +171,11 @@
       <span class="chip" id="hChip">Borrador</span>
       <button class="chan" id="chanBtn" title="Canal conectado"></button>
     </div>
-    <div id="stepsWrap">
-      <nav class="steps" id="steps"></nav>
-      <div class="rule"></div>
-    </div>
     <div class="body" id="body"></div>
     <div class="foot">
       <div class="prog"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
         <div class="pbar" id="pbar" hidden><i></i></div><span class="txt" id="pTxt"></span></div>
-      <button class="btn" id="back">Atrás</button>
-      <button class="btn blue" id="next">Siguiente</button>
+      <button class="btn blue" id="next">Subir</button>
     </div>
   </div>
 </div>
@@ -199,9 +187,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
 
-const STEPS = ['Detalles', 'Elementos del vídeo', 'Comprobaciones', 'Visibilidad'];
 let srv = { files: {}, job: { stage: 'idle' } };
-let step = 0, playlists = null, audioDur = 0;
+let more = false, playlists = null, audioDur = 0;
 const draft = Object.assign({
   name: '', titleTemplate: '{nombre}', description: '', tags: [], privacy: 'private',
   playlistId: '', background: 'blur', thumbnail: true,
@@ -254,16 +241,6 @@ function renderHead() {
   } else c.hidden = true;
 }
 
-function renderSteps() {
-  const conn = srv.connected && srv.hasClient;
-  const showSteps = conn && !['done'].includes(srv.job.stage);
-  $('#stepsWrap').hidden = !showSteps;
-  if (!showSteps) return;
-  const nav = $('#steps');
-  nav.innerHTML = STEPS.map((s, i) => `<button class="step ${i === step ? 'on' : i < step ? 'ok' : ''}" data-i="${i}"><span>${s}</span><span class="dot"></span></button>`).join('');
-  nav.onclick = (e) => { const b = e.target.closest('.step'); if (b && !busy()) { step = +b.dataset.i; render(); } };
-}
-
 function previewHTML() {
   const img = srv.files.image ? `/api/file/image?v=${srv.files.image.v}` : '';
   const a = srv.files.audio;
@@ -302,56 +279,30 @@ function dropHTML(kind) {
   </label>`;
 }
 
-function detailsHTML() {
+function formHTML() {
   const t = title();
-  return `<section>
-    <div class="row"><h2>Detalles</h2>${srv.last ? '<button class="btn" id="reuse">Reutilizar detalles</button>' : ''}</div>
-    <div class="drops">${dropHTML('audio')}${dropHTML('image')}</div>
-    <div class="field"><label>Nombre del beat (se sincroniza con Ableton)</label><input id="fName" value="${esc(draft.name)}" placeholder="lightwork"></div>
-    <div class="field ${t.length > 100 ? 'err' : ''}"><label>Título (obligatorio)</label><input id="fTitle" value="${esc(draft.titleTemplate)}" placeholder='FREE Artista type beat "{nombre}"'><span class="count" id="cTitle">${t.length}/100</span></div>
-    <p class="hint">Usa <code>{nombre}</code> para poner el nombre del beat · Se verá así: <b id="tPrev">${esc(t) || '—'}</b></p>
-    <div class="field"><label>Descripción</label><textarea id="fDesc" placeholder="Cuéntales a los espectadores sobre tu beat: BPM, tonalidad, contacto, licencias…">${esc(draft.description)}</textarea><span class="count" id="cDesc">${draft.description.length}/5000</span></div>
-    <div class="field"><label>Etiquetas (Enter o coma para añadir)</label>
-      <div class="tags" id="tags">${draft.tags.map((x, i) => `<span class="tag">${esc(x)}<button data-rm="${i}" aria-label="Quitar">×</button></span>`).join('')}<input id="fTag" placeholder="${draft.tags.length ? '' : 'type beat, trap, ' + (draft.name || 'nombre')}"></div>
-      <span class="count">${tagChars()}/500</span></div>
-  </section>${previewHTML()}`;
-}
-
-function elementsHTML() {
   const img = srv.files.image ? `url('/api/file/image?v=${srv.files.image.v}')` : 'none';
+  const opt = (v, name) => `<option value="${v}" ${draft.privacy === v ? 'selected' : ''}>${name}</option>`;
   return `<section>
-    <h2>Elementos del vídeo</h2><p class="sub">Cómo se verá el vídeo que se genera con tu imagen y el beat (1920×1080).</p>
-    <h3>Fondo</h3>
-    <div class="opts">
-      <button class="opt ${draft.background === 'blur' ? 'sel' : ''}" data-bg="blur"><div class="sw blur" style="background-image:${img}"><i style="background-image:${img}"></i></div><div class="t">Desenfocado</div><div class="s">La imagen entera, con ella misma desenfocada detrás</div></button>
-      <button class="opt ${draft.background === 'negro' ? 'sel' : ''}" data-bg="negro"><div class="sw"><i style="background-image:${img}"></i></div><div class="t">Negro</div><div class="s">Bandas negras si la imagen no es 16:9</div></button>
-    </div>
-    <h3>Miniatura</h3>
-    <label class="check"><input type="checkbox" id="fThumb" ${draft.thumbnail ? 'checked' : ''}><span>Usar la imagen como miniatura<br><span style="color:var(--muted);font-size:13px">YouTube solo lo permite si tu canal está verificado por teléfono. Si no, usará un fotograma del vídeo, que es la misma imagen.</span></span></label>
-    <h3>Lista de reproducción</h3>
-    <p class="sub">Añade el vídeo a una de tus listas.</p>
-    <select id="fPl"><option value="">Ninguna</option>${(playlists || []).map((p) => `<option value="${esc(p.id)}" ${p.id === draft.playlistId ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select>
-    ${playlists === null ? '<p class="hint" style="margin-top:6px">Cargando tus listas…</p>' : ''}
-  </section>${previewHTML()}`;
-}
-
-function checksHTML() {
-  return `<section>
-    <h2>Comprobaciones</h2><p class="sub">Revisamos todo antes de renderizar y subir.</p>
-    <ul class="checks">${checks().map((c) => `<li><span class="mark ${c.ok ? 'y' : c.warn ? 'w' : 'n'}">${c.ok ? '✓' : '!'}</span><div><div>${c.label}</div><div class="s">${esc(c.s)}</div></div></li>`).join('')}</ul>
-  </section>${previewHTML()}`;
-}
-
-function visibilityHTML() {
-  const r = (v, t, s) => `<label class="radio"><input type="radio" name="vis" value="${v}" ${draft.privacy === v ? 'checked' : ''}><span><div class="t">${t}</div><div class="s">${s}</div></span></label>`;
-  return `<section>
-    <h2>Visibilidad</h2><p class="sub">Elige quién puede ver el vídeo.</p>
-    <div class="card">
-      ${r('private', 'Privado', 'Solo tú y quien elijas pueden verlo')}
-      ${r('unlisted', 'Oculto', 'Cualquiera con el enlace puede verlo')}
-      ${r('public', 'Público', 'Todo el mundo puede verlo')}
-    </div>
-    <div class="note">Mientras tu proyecto de Google no esté verificado, YouTube guarda en <b>privado</b> todo lo que se sube por la API, aunque elijas otra opción. Después lo cambias a público en YouTube Studio con un clic.</div>
+    <div class="drops">${dropHTML('audio')}${dropHTML('image')}</div>
+    <div class="field"><label>Nombre del beat</label><input id="fName" value="${esc(draft.name)}" placeholder="lightwork"></div>
+    <div class="field ${t.length > 100 ? 'err' : ''}"><label>Título</label><input id="fTitle" value="${esc(draft.titleTemplate)}" placeholder='FREE Artista type beat "{nombre}"'><span class="count" id="cTitle">${t.length}/100</span></div>
+    <p class="hint"><code>{nombre}</code> pone el nombre del beat: <b id="tPrev">${esc(t) || '—'}</b></p>
+    <details id="more" ${more ? 'open' : ''}><summary>Más opciones</summary>
+      <div class="field"><label>Descripción</label><textarea id="fDesc" placeholder="BPM, tonalidad, contacto, licencias…">${esc(draft.description)}</textarea><span class="count" id="cDesc">${draft.description.length}/5000</span></div>
+      <div class="field"><label>Etiquetas (Enter o coma)</label>
+        <div class="tags" id="tags">${draft.tags.map((x, i) => `<span class="tag">${esc(x)}<button data-rm="${i}" aria-label="Quitar">×</button></span>`).join('')}<input id="fTag" placeholder="${draft.tags.length ? '' : 'type beat, trap'}"></div>
+        <span class="count">${tagChars()}/500</span></div>
+      <div class="field"><label>Visibilidad</label><select id="fVis">${opt('private', 'Privado')}${opt('unlisted', 'Oculto')}${opt('public', 'Público')}</select></div>
+      <p class="hint">Hasta que Google verifique tu proyecto, YouTube lo guarda en privado.</p>
+      <div class="field"><label>Lista de reproducción</label><select id="fPl"><option value="">Ninguna</option>${(playlists || []).map((p) => `<option value="${esc(p.id)}" ${p.id === draft.playlistId ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select></div>
+      <h3>Fondo</h3>
+      <div class="opts">
+        <button class="opt ${draft.background === 'blur' ? 'sel' : ''}" data-bg="blur"><div class="sw blur" style="background-image:${img}"><i style="background-image:${img}"></i></div><div class="t">Desenfocado</div></button>
+        <button class="opt ${draft.background === 'negro' ? 'sel' : ''}" data-bg="negro"><div class="sw"><i style="background-image:${img}"></i></div><div class="t">Negro</div></button>
+      </div>
+      <label class="check"><input type="checkbox" id="fThumb" ${draft.thumbnail ? 'checked' : ''}><span>Usar la imagen como miniatura</span></label>
+    </details>
   </section>${previewHTML()}`;
 }
 
@@ -388,38 +339,36 @@ function doneHTML() {
 }
 
 function render(force) {
-  renderHead(); renderSteps();
+  renderHead();
   const body = $('#body');
   const conn = srv.connected && srv.hasClient;
-  const view = !conn ? 'connect' : srv.job.stage === 'done' ? 'done' : STEPS[step];
-  if (!force && body.dataset.view === view && document.activeElement && body.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) { renderFoot(); return; }
+  const view = !conn ? 'connect' : srv.job.stage === 'done' ? 'done' : 'form';
+  if (!force && body.dataset.view === view && document.activeElement && body.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { renderFoot(); return; }
+  const y = body.dataset.view === view ? body.scrollTop : 0;
   body.dataset.view = view;
-  body.classList.toggle('full', view === 'connect' || view === 'done');
-  body.innerHTML = view === 'connect' ? connectHTML() : view === 'done' ? doneHTML()
-    : [detailsHTML, elementsHTML, checksHTML, visibilityHTML][step]();
+  body.classList.toggle('full', view !== 'form');
+  body.innerHTML = view === 'connect' ? connectHTML() : view === 'done' ? doneHTML() : formHTML();
+  body.scrollTop = y;
   bind();
   renderFoot();
 }
 
 function renderFoot() {
   const j = srv.job, conn = srv.connected && srv.hasClient;
-  const pb = $('#pbar'), txt = $('#pTxt'), back = $('#back'), next = $('#next');
+  const pb = $('#pbar'), txt = $('#pTxt'), next = $('#next');
   pb.hidden = !busy(); pb.firstElementChild.style.width = Math.round((j.progress || 0) * 100) + '%';
   txt.className = 'txt' + (j.stage === 'error' ? ' err' : '');
+  const missing = checks().find((c) => !c.ok);      // solo se dice lo que falta
   txt.textContent = srv.recording ? '● Grabando en Ableton… pulsa Parar al terminar el beat'
     : busy() || j.stage === 'error' ? j.message
     : !conn ? 'Conecta tu canal para empezar'
     : j.stage === 'done' ? 'Vídeo guardado en Música › Upload-it'
-    : allOk() ? 'Comprobaciones superadas' : 'Faltan cosas · mira «Comprobaciones»';
-  back.hidden = !conn || step === 0 || j.stage === 'done';
-  back.disabled = busy();
+    : missing ? `${missing.label}: ${missing.s}` : 'Listo para subir';
   if (!conn) { next.hidden = true; return; }
   next.hidden = false;
-  if (j.stage === 'done') { next.textContent = 'Subir otro'; next.disabled = false; next.className = 'btn blue'; return; }
-  const last = step === STEPS.length - 1;
-  next.textContent = busy() ? 'Subiendo…' : last ? 'Subir' : 'Siguiente';
-  next.className = 'btn blue';
-  next.disabled = busy() || (last && !allOk());
+  if (j.stage === 'done') { next.textContent = 'Subir otro'; next.disabled = false; return; }
+  next.textContent = busy() ? 'Subiendo…' : 'Subir';
+  next.disabled = busy() || !allOk();
 }
 
 /* ---------- Eventos ---------- */
@@ -435,17 +384,16 @@ function bind() {
   on('#fTag', 'paste', (e) => { const t = e.clipboardData.getData('text'); if (t.includes(',')) { e.preventDefault(); addTags(t); } });
   on('#fTag', 'blur', (e) => { if (e.target.value.trim()) addTags(e.target.value); });
   on('#tags', 'click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { draft.tags.splice(+b.dataset.rm, 1); save(); refocus('#fTag'); } });
-  on('#reuse', 'click', () => { const l = srv.last; Object.assign(draft, { titleTemplate: l.titleTemplate || draft.titleTemplate, description: l.description ?? '', tags: l.tags || [], privacy: l.privacy || 'private', playlistId: l.playlistId || '', background: l.background || 'blur', thumbnail: l.thumbnail !== false }); save(); render(); toast('Detalles de la última subida cargados'); });
   document.querySelectorAll('[data-bg]').forEach((b) => b.onclick = () => { draft.background = b.dataset.bg; save(); render(); });
   on('#fThumb', 'change', (e) => { draft.thumbnail = e.target.checked; save(); });
   on('#fPl', 'change', (e) => { draft.playlistId = e.target.value; save(); });
-  document.querySelectorAll('input[name=vis]').forEach((r) => r.onchange = () => { draft.privacy = r.value; save(); renderHead(); });
+  on('#fVis', 'change', (e) => { draft.privacy = e.target.value; save(); renderHead(); });
+  on('#more', 'toggle', (e) => { more = e.target.open; if (more && playlists === null && srv.connected) loadPlaylists(); });
   document.querySelectorAll('.drop[data-kind]').forEach(setupDrop);
   const cd = $('#clientDrop'); if (cd) setupDrop(cd, uploadClient);
   on('#auth', 'click', () => { location.href = '/auth'; });
   on('#reveal', 'click', () => api('/api/reveal', { method: 'POST' }));
   on('#play', 'click', togglePlay);
-  if (step === 1 && playlists === null && srv.connected) loadPlaylists();
 }
 function refocus(sel) { render(true); const el = $(sel); if (el) el.focus(); }
 function addTags(text) {
@@ -481,7 +429,7 @@ async function uploadClient(file) {
 async function loadPlaylists() {
   playlists = [];
   try { playlists = await api('/api/playlists'); } catch (e) { toast('No se pudieron cargar las listas: ' + e.message); }
-  if (step === 1) render();
+  render(true);
 }
 function togglePlay() {
   const a = $('#audio');
@@ -502,12 +450,10 @@ $('#chanBtn').onclick = async () => {
   if (busy()) return;
   if (confirm('¿Desconectar este canal de YouTube?')) { await api('/api/logout', { method: 'POST' }); playlists = null; await poll(true); }
 };
-$('#back').onclick = () => { if (step > 0) { step--; render(); } };
 $('#next').onclick = async () => {
   if (srv.job.stage === 'done') {
-    await api('/api/reset', { method: 'POST' }); step = 0; draft.name = ''; save(); await poll(true); return;
+    await api('/api/reset', { method: 'POST' }); draft.name = ''; save(); await poll(true); return;
   }
-  if (step < STEPS.length - 1) { step++; render(); return; }
   try {
     $('#audio').pause();
     await api('/api/upload', { method: 'POST', body: JSON.stringify({ ...draft, title: title() }) });

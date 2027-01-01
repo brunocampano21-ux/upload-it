@@ -13,7 +13,9 @@ async function api(path, opts = {}) {
 const NB = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit;
 const nat = (cmd, args = {}) => NB.postMessage({ cmd, args });
 
+const tagsOf = (t) => (String(t || '').match(/#[\p{L}\p{N}_]+/gu) || []).join(' ');
 const S = {
+  seen: store.get('seen', 0), sent: store.get('sent', false),
   caption: store.get('caption', ''), targets: store.get('targets', ['instagram']), privacy: store.get('privacy', 'private'),
   shareToFeed: store.get('shareToFeed', true),
 };
@@ -39,7 +41,7 @@ function renderStage() {
   if ($('#empty') && $('#empty').dataset.k === kind) return;
   st.innerHTML = `<div class="empty" id="empty" data-k="${kind}">${{
     rec: '<h2>Grabando…</h2><p>Pulsa «Parar» en la pastilla de abajo o en el dispositivo de Ableton.</p>',
-    idle: `<h2>Graba un clip</h2><p>Pulsa «Grabar clip» o ${esc(prefs.shortcut || '⇧⌘6')} desde cualquier sitio. Ajusta la zona sobre Ableton en la mini barra, como en las capturas del Mac.</p>
+    idle: `<h2>Graba un clip</h2><p>Desde cualquier sitio, con ${esc(prefs.shortcut || '⇧⌘6')}.</p>
       <div><button class="btn white" id="gr">Grabar clip</button></div>`,
     web: '<h2>Graba desde la app</h2><p>Los clips se graban con Upload-it en el Mac.</p><div><a class="btn white" href="uploadit://clip" style="display:inline-grid;place-items:center;text-decoration:none">Abrir Upload-it</a></div>',
   }[kind]}</div>`;
@@ -207,59 +209,65 @@ function applyView() {
 function takesHTML() {
   const list = srv.takes || [];
   if (!list.length) return '';
-  return `<div><p class="lbl">Tus tomas</p><div class="takes">${list.map((t) => `<button class="chip ${srv.final && srv.final.id === t.id ? 'on' : ''}" data-t="${t.id}">Toma ${t.n}<span>${fmt(t.duration)}</span></button>`).join('')}</div></div>`;
+  return `<div><p class="lbl">Tus tomas</p><div class="takes">${list.map((t) => `<button class="thumb ${srv.final && srv.final.id === t.id ? 'on' : ''}" data-t="${t.id}" title="Toma ${t.n}${NB ? ' · arrástrala fuera para copiarla' : ''}">
+    <img src="/api/clip/thumb?id=${t.id}" alt="" draggable="false"><span>${t.n} · ${fmt(t.duration)}</span></button>`).join('')}</div></div>`;
 }
 const post = (p, body) => api(p, { method: 'POST', body: JSON.stringify(body || {}) });
 async function selectTake(id) {
   try { await post('/api/clip/select', { id }); mode = 'review'; await poll(true); renderStage(); renderSide(); }
   catch (e) { toast(e.message); }
 }
-function bindTakes() { $('#side').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => selectTake(Number(b.dataset.t))); }
+function bindTakes() {
+  $('#side').querySelectorAll('[data-t]').forEach((b) => {
+    const id = Number(b.dataset.t);
+    let from = null, dragged = false;
+    b.onpointerdown = (e) => { from = e.button === 0 ? [e.clientX, e.clientY] : null; dragged = false; };
+    // Arrastrar la miniatura saca el vídeo de la app (Finder, AirDrop, un chat…).
+    b.onpointermove = (e) => {
+      if (!NB || !from || !(e.buttons & 1) || Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6) return;
+      from = null; dragged = true;
+      const t = (srv.takes || []).find((x) => x.id === id);
+      if (t) nat('dragTake', { path: t.path, n: t.n }).catch(() => {});
+    };
+    b.onclick = () => { if (!dragged) selectTake(id); };
+  });
+}
 // Volver a grabar: en la app sale directamente la mini barra.
 async function toRecord() {
   mode = 'setup'; await poll(); renderStage(); renderSide();
   if (NB) nat('capture');
 }
 
-const DEST = {
-  instagram: { t: 'Instagram Reel', s: () => (srv.instagram && srv.instagram.connected ? '@' + (srv.instagram.username || 'conectado') : null) },
-  shorts: { t: 'YouTube Shorts', s: () => (srv.youtube ? 'Tu canal' : null) },
-  tiktok: { t: 'TikTok', s: () => 'Abre la subida de TikTok con el texto copiado' },
-  guardar: { t: 'Guardar en el Mac', s: () => 'Música › Upload-it' },
-};
+const sw = (id, on) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}><span></span></label>`;
+const DEST = { instagram: 'Instagram', shorts: 'YouTube', tiktok: 'TikTok', guardar: 'En el Mac' };
 const usable = (k) => (k === 'instagram' ? !!(srv.instagram && srv.instagram.connected) : k === 'shorts' ? !!srv.youtube : true);
 const activeTargets = () => S.targets.filter(usable);
 function reviewHTML() {
   const pub = srv.publish, running = pub && pub.running, done = pub && !pub.running;
   const T = activeTargets(), n = T.length;
-  const rows = pub ? Object.entries(pub.targets).map(([k, t]) => `<div class="prow"><div class="top"><b>${DEST[k].t}</b>
+  const rows = pub ? Object.entries(pub.targets).map(([k, t]) => `<div class="prow"><div class="top"><b>${DEST[k]}</b>
       <span class="${t.stage === 'done' ? 'done' : t.stage === 'error' ? 'err' : ''}">${{ waiting: 'En cola', running: 'En curso', done: 'Hecho', error: 'Error' }[t.stage]}</span></div>
       ${t.stage === 'running' ? `<div class="bar"><i style="width:${Math.round(t.progress * 100)}%"></i></div>` : ''}
       <div class="m">${esc(t.message)}${t.url ? ` · <a href="${esc(t.url)}" target="_blank">Abrir</a>` : ''}</div></div>`).join('') : '';
   return `
-  <div class="take"><div><b>Toma ${srv.final.n}</b><span>${fmt(srv.final.duration)}</span>${srv.final.readyIn ? `<span>· lista en ${String(srv.final.readyIn).replace('.', ',')} s${srv.final.live ? '' : ' (montada después)'}</span>` : ''}</div></div>
+  <div class="take"><b>Toma ${srv.final.n}</b><span>${fmt(srv.final.duration)}</span></div>
   <div class="acts3">
     <button class="btn" id="del" ${running ? 'disabled' : ''}>Borrar</button>
-    <button class="btn" id="redo" ${running ? 'disabled' : ''}>Repetir</button>
     <button class="btn white" id="again" ${running ? 'disabled' : ''}>Grabar otro</button>
   </div>
-  ${(srv.takes || []).length > 1 ? takesHTML() : ''}
+  ${takesHTML()}
   ${pub ? `<div><p class="lbl">Publicación</p><div class="progress">${rows}</div></div>` : ''}
   ${!running ? `
-  <div><p class="lbl">Dónde va</p><div class="dests">${Object.entries(DEST).map(([k, d]) => {
-    const s = d.s(); return `<button class="dest ${T.includes(k) ? 'on' : ''}" data-d="${k}"><span class="ck"></span>
-      <div class="t">${d.t}</div><div class="s ${s ? '' : 'need'}">${s ? esc(s) : 'Conectar'}</div></button>`; }).join('')}</div></div>
-  <div><p class="lbl">Texto</p><textarea class="in" id="cap" maxlength="2200" placeholder="New beat… · tipo de beat, BPM, link en la bio">${esc(S.caption)}</textarea>
-    <p class="note">La primera línea es también el título del Short.</p></div>
-  ${T.includes('shorts') ? `<div><p class="lbl">Visibilidad en YouTube</p><select id="priv">
+  <div><p class="lbl">Dónde va</p><div class="dests">${Object.entries(DEST).map(([k, name]) => `<button class="dest ${T.includes(k) ? 'on' : ''}" data-d="${k}">
+      <span class="ck"></span><div class="t">${name}</div>${usable(k) ? '' : '<div class="s need">Conectar</div>'}</button>`).join('')}</div></div>
+  <div><p class="lbl">Texto</p><textarea class="in" id="cap" maxlength="2200" placeholder="Texto y #hashtags">${esc(S.caption)}</textarea></div>
+  ${T.includes('shorts') ? `<div class="row"><p class="lbl" style="margin:0">En YouTube</p><select id="priv" class="mini">
       <option value="private" ${S.privacy === 'private' ? 'selected' : ''}>Privado</option>
       <option value="unlisted" ${S.privacy === 'unlisted' ? 'selected' : ''}>Oculto</option>
       <option value="public" ${S.privacy === 'public' ? 'selected' : ''}>Público</option></select></div>` : ''}
-  ${T.includes('instagram') ? `<div class="row"><p class="lbl" style="margin:0">Mostrar también en el perfil</p>${sw('feed', S.shareToFeed)}</div>` : ''}
-  <div style="margin-top:auto;display:grid;gap:10px">
-    <button class="btn blue" id="post" style="height:44px" ${n ? '' : 'disabled'}>${!n ? 'Elige un destino' : done ? 'Publicar otra vez' : n === 1 ? 'Publicar' : `Publicar en ${n} sitios`}</button>
-    <a class="btn" href="/api/clip/video?download=1" style="display:grid;place-items:center;text-decoration:none">Descargar MP4</a>
-  </div>` : ''}`;
+  ${T.includes('instagram') ? `<div class="row"><p class="lbl" style="margin:0">También en tu perfil</p>${sw('feed', S.shareToFeed)}</div>
+    <button class="link" id="igOff" style="align-self:start;font-size:12px">Desconectar Instagram</button>` : ''}
+  <button class="btn blue" id="post" style="margin-top:auto;height:44px;flex:none" ${n ? '' : 'disabled'}>${!n ? 'Elige un destino' : done ? 'Publicar otra vez' : n === 1 ? 'Publicar' : `Publicar en ${n} sitios`}</button>` : ''}`;
 }
 function renderSide() {
   const side = $('#side'), y = side.scrollTop;
@@ -267,29 +275,25 @@ function renderSide() {
   side.scrollTop = y;      // al actualizarse no salta arriba
 }
 function drawSide(side) {
-  if (mode === 'review' && srv.final) { side.innerHTML = reviewHTML(); bindReview(); return; }
-  const p = prefs, row = (k, v) => `<div class="prow"><div class="top"><b>${k}</b><span>${esc(v)}</span></div></div>`;
-  side.innerHTML = (NB ? `<div><p class="lbl">Ajustes del clip</p><div class="progress">
-      ${row('Diseño', p.layoutName || '')}${row('Tamaño', `${p.format || '9:16'} · ${p.size || '1080 × 1920'}`)}${row('Cámara', p.camOn ? (p.meme ? 'Meme' : 'Sí') : 'No')}
-      ${row('Sonido', p.audio === 'none' ? 'Sin sonido' : 'Máster de Ableton')}${row('Cuenta atrás', p.countdown ? '3 s' : 'No')}</div>
-      <p class="note">También los cambias en «Opciones» de la mini barra.</p></div>` : '')
-    + takesHTML()
-    + (NB ? '<div class="go"><button class="btn" id="aj" style="width:100%">Abrir ajustes</button></div>' : '');
-  const aj = $('#aj'); if (aj) aj.onclick = () => nat('openSettings');
-  bindTakes();
+  const review = mode === 'review' && srv.final;
+  side.parentElement.classList.toggle('solo', !review && !(srv.takes || []).length);
+  if (review) { side.innerHTML = reviewHTML(); bindReview(); } else { side.innerHTML = takesHTML(); bindTakes(); }
+  // Con una toma delante ya está «Grabar otro».
+  $('#newclip').hidden = !NB || !!review;
 }
 function bindReview() {
   const side = $('#side');
   side.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => {
     const k = b.dataset.d;
     if (k === 'instagram' && !(srv.instagram && srv.instagram.connected)) return openIg();
-    if (k === 'shorts' && !srv.youtube) return toast('Conecta YouTube en la pestaña «Vídeo largo».');
+    if (k === 'shorts' && !srv.youtube) { location.href = '/'; return; }
     S.targets = activeTargets().includes(k) ? S.targets.filter((t) => t !== k) : [...new Set([...S.targets, k])]; save(); renderSide();
   });
   const cap = $('#cap'); if (cap) cap.oninput = () => { S.caption = cap.value; save(); applyView(); };
   const pr = $('#priv'); if (pr) pr.onchange = () => { S.privacy = pr.value; save(); };
   const fd = $('#feed'); if (fd) fd.onchange = () => { S.shareToFeed = fd.checked; save(); };
   bindTakes();
+  const off = $('#igOff'); if (off) off.onclick = openIg;
   const ag = $('#again'); if (ag) ag.onclick = async () => { try { await post('/api/clip/reset'); await toRecord(); } catch (e) { toast(e.message); } };
   const del = $('#del'); if (del) del.onclick = async () => {
     if (!confirm(`¿Borrar la toma ${srv.final.n}? No se puede deshacer.`)) return;
@@ -300,11 +304,8 @@ function bindReview() {
       else { mode = 'setup'; await poll(true); renderStage(); renderSide(); }
     } catch (e) { toast(e.message); }
   };
-  const redo = $('#redo'); if (redo) redo.onclick = async () => {
-    if (!confirm(`La toma ${srv.final.n} se borra y grabas otra. ¿Seguir?`)) return;
-    try { await post('/api/clip/delete', { id: srv.final.id }); await toRecord(); } catch (e) { toast(e.message); }
-  };
   const po = $('#post'); if (po) po.onclick = async () => {
+    S.sent = true; save();
     try { await api('/api/clip/publish', { method: 'POST', body: JSON.stringify({ targets: activeTargets(), caption: S.caption, privacy: S.privacy, shareToFeed: S.shareToFeed }) }); await poll(true); }
     catch (e) { toast(e.message); }
   };
@@ -330,19 +331,18 @@ $('#igForm').addEventListener('submit', async (e) => {
   } catch (err) { const m = $('#igErr'); m.textContent = err.message; m.hidden = false; }
   b.disabled = false; b.textContent = 'Conectar';
 });
-$('#pIg').onclick = openIg;
-$('#pYt').onclick = () => { if (!srv.youtube) location.href = '/'; };
 
 /* ---------- Sincronización ---------- */
 let lastKey = '', lastError = '';
 async function poll(force) {
   try { srv = await fetch('/api/clip/state', { cache: 'no-store' }).then((r) => r.json()); }
   catch (_) { toast('Sin conexión con Ableton. ¿Está el dispositivo cargado?'); return; }
-  $('#pYt').classList.toggle('on', !!srv.youtube);
-  $('#pIg').classList.toggle('on', !!(srv.instagram && srv.instagram.connected));
-  $('#pIg').lastChild.textContent = srv.instagram && srv.instagram.connected ? '@' + (srv.instagram.username || 'Instagram') : 'Instagram';
-  $('#title').textContent = srv.name ? `Clip · ${srv.name}` : 'Clip vertical';
-  if (!S.caption && srv.name) S.caption = `New beat · ${srv.name}`;
+  // Toma nueva después de publicar: el texto empieza de cero, pero los hashtags se quedan.
+  if (srv.final && srv.final.id > (S.seen || 0)) {
+    if (S.sent) S.caption = tagsOf(S.caption) ? '\n' + tagsOf(S.caption) : '';
+    S.seen = srv.final.id; S.sent = false; save();
+  }
+  if (srv.name && (!S.caption || S.caption.startsWith('\n'))) { S.caption = `New beat · ${srv.name}${S.caption}`; save(); }
 
   if (srv.stage === 'error' && srv.message && srv.message !== lastError) toast(srv.message);
   lastError = srv.stage === 'error' ? srv.message : '';
@@ -374,9 +374,9 @@ if (NB) {
   const refresh = async () => {
     if (document.hidden) return;
     try { prefs = await nat('getSettings'); } catch (_) {}
-    if (mode !== 'review' && (!document.activeElement || document.activeElement === document.body)) renderSide();
+    if (mode !== 'review') renderStage();
   };
   setInterval(refresh, 3000);
   refresh();
-  const b = $('#newclip'); b.hidden = false; b.onclick = () => nat('capture');
+  const b = $('#newclip'); b.onclick = () => nat('capture');
 }

@@ -61,7 +61,7 @@ publica en vertical (1080 x 1920).
      papelera descarta la grabación y te deja empezar otra.
   7. Se monta el vídeo y lo ves en el panel.
   8. Elige dónde va (Instagram, YouTube Shorts, TikTok, guardar), escribe el
-     texto y pulsa «Publicar». Si la toma no te gusta, «Repetir».
+     texto y pulsa «Publicar». Si la toma no te gusta, «Borrar».
 
 Notas:
   · Puedes usar el iPhone como cámara: aparece en la lista si está cerca del Mac.
@@ -175,7 +175,7 @@ Nota sobre el nombre: la app se llama Upload-it, pero la carpeta sigue siendo
 plantilla de Ableton lo sigan encontrando.
 
 TOMAS Y MEMES
-Al parar sale la vista previa. «Borrar» quita esa toma, «Repetir» la borra y graba otra,
+Al parar sale la vista previa. «Borrar» quita esa toma,
 y «Grabar otro» la guarda y graba la siguiente. Las tomas salen en «Tus tomas».
 Meme en vez de cámara: mini barra > Opciones > «Meme…». Añade los tuyos y elige con un clic.
 (foto, GIF o vídeo MP4/MOV). Para volver a tu cara, elige la cámara en el mismo menú.

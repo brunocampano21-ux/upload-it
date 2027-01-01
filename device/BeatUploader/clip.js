@@ -355,7 +355,7 @@ module.exports = function createClip(ctx) {
       stage: clip.stage, message: clip.message, progress: clip.progress, stopRequested: clip.stopRequested,
       recordingAudio: !!clip.rec, audioMode: clip.audioMode,
       final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration, readyIn: clip.final.readyIn, live: clip.final.live },
-      takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration })),
+      takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration, path: t.path })),
       publish: clip.publish, inAbleton: !!maxApi, youtube: ytConnected(), channel: ytChannel(), name: beatName(),
       instagram: ig ? { connected: true, username: ig.username, page: ig.page } : { connected: false },
     };
@@ -422,6 +422,17 @@ module.exports = function createClip(ctx) {
       res.writeHead(200, { ...head, 'Content-Length': total });
       fs.createReadStream(clip.final.path).pipe(res); return true;
     }
+    // Miniatura de una toma: se saca la primera vez que se pide.
+    if (m === 'GET' && p === '/api/clip/thumb') {
+      const take = clip.takes.find((t) => t.id === Number(u.searchParams.get('id')));
+      if (!take || !fs.existsSync(take.path)) { send(res, 404, { error: 'Esa toma ya no existe.' }); return true; }
+      const jpg = take.path.replace(/\.mp4$/i, '.jpg');
+      try { if (!fs.existsSync(jpg)) await runFfmpeg(['-ss', '0.3', '-i', take.path, '-frames:v', '1', '-vf', 'scale=120:-2', jpg]); }
+      catch (e) { log('Miniatura:', e.message); }
+      if (!fs.existsSync(jpg)) { send(res, 404, { error: 'Sin miniatura' }); return true; }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=3600' });
+      fs.createReadStream(jpg).pipe(res); return true;
+    }
     if (m === 'POST' && (p === '/api/clip/select' || p === '/api/clip/delete')) {
       const o = JSON.parse(await readBody(req) || '{}');
       if (publishing()) { send(res, 409, { error: 'Espera a que termine de publicarse.' }); return true; }
@@ -431,6 +442,7 @@ module.exports = function createClip(ctx) {
       if (p === '/api/clip/select') showTake(take);
       else {
         fs.rmSync(take.path, { force: true });
+        fs.rmSync(take.path.replace(/\.mp4$/i, '.jpg'), { force: true });
         clip.takes = clip.takes.filter((t) => t !== take);
         saveTakes();
         if (clip.final === take) { clip.final = null; clip.publish = null; clip.stage = 'idle'; clip.message = ''; }

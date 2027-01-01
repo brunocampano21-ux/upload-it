@@ -27,6 +27,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "zoom":
             AppDelegate.shared?.zoomPanel(args["on"] as? Bool ?? false)
             replyHandler(true, nil)
+        case "dragTake":
+            AppDelegate.shared?.dragTake(path: args["path"] as? String ?? "", n: args["n"] as? Int ?? 1)
+            replyHandler(true, nil)
         case "openExternal":
             if let s = args["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
             replyHandler(true, nil)

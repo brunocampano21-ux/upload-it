@@ -163,17 +163,6 @@ extension CaptureController {
         item(sound, "Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
         let micName = MicCapture.devices().first { $0.uniqueID == Prefs.micID }?.localizedName
         item(m, Prefs.mic ? "Micrófono: \(micName ?? "el del Mac")…" : "Micrófono…", #selector(chooseMic), Prefs.mic, icon: "mic")
-        item(m, "Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown, icon: "timer")
-        let quality = submenu("Calidad: \(Prefs.res)p · \(Prefs.fps) fps", icon: "slider.horizontal.3")
-        func group(_ title: String, _ key: String, _ options: [(Int, String)], _ current: Int) {
-            if !quality.items.isEmpty { quality.addItem(.separator()) }
-            quality.addItem(withTitle: title, action: nil, keyEquivalent: "").isEnabled = false
-            for o in options { item(quality, o.1, #selector(pickQuality(_:)), o.0 == current, "\(key):\(o.0)") }
-        }
-        group("Resolución", "res", Prefs.resolutions, Prefs.res)
-        group("Fotogramas", "fps", Prefs.frameRates, Prefs.fps)
-        group("Bitrate", "mbps", Prefs.bitrates, Prefs.mbps)
-
         m.addItem(.separator())
         item(m, "Panel de publicación", #selector(openPanel), icon: "square.and.arrow.up")
         item(m, "Ajustes…", #selector(openSettings), icon: "gearshape")
@@ -241,13 +230,6 @@ extension CaptureController {
         w.show()
     }
     @objc func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
-    @objc func pickQuality(_ i: NSMenuItem) {
-        let parts = (i.representedObject as? String ?? "").split(separator: ":")
-        guard parts.count == 2, let value = Int(parts[1]) else { return }
-        Prefs.d.set(value, forKey: String(parts[0]))
-        overlays.forEach { $0.view.needsDisplay = true }   // el tamaño bajo el recuadro
-    }
-    @objc func toggleCountdown() { Prefs.d.set(!Prefs.countdown, forKey: "countdown") }
     @objc func openPanel() { closeTool(); AppDelegate.shared?.showPanel(path: "clip") }
     @objc func openSettings() { closeTool(); AppDelegate.shared?.showSettings() }
     @objc func openGuide() { closeTool(); AppDelegate.shared?.showOnboarding() }
