@@ -167,6 +167,8 @@ module.exports = function createClip(ctx) {
     const starts = [sc.start];
     if (cam && !meme) starts.push(cam.start);
     if (clip.audio) starts.push(clip.audio.start);
+    const voice = clip.media.mic;   // tu voz, si has activado el micrófono
+    if (voice) starts.push(voice.start);
     const T0 = Math.max(...starts);
     const off = (s) => ((T0 - s) / 1000).toFixed(3);
 
@@ -180,6 +182,8 @@ module.exports = function createClip(ctx) {
     if (cam && layout === 'esquina') { args.push('-loop', '1', '-framerate', '30', '-i', await makeMask(CORNER)); mi = n++; }
     if (clip.audio) { args.push('-ss', off(clip.audio.start), '-i', clip.audio.path); ai = n++; }
     else if (clip.audioMode !== 'mic' || !sc.hasAudio) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); ai = n++; }
+    let vi = -1;
+    if (voice) { args.push('-ss', off(voice.start), '-i', voice.path); vi = n++; }
 
     const crop = `crop=w=iw*${c.w.toFixed(5)}:h=ih*${c.h.toFixed(5)}:x=iw*${c.x.toFixed(5)}:y=ih*${c.y.toFixed(5)}`;
     let fg;
@@ -199,7 +203,9 @@ module.exports = function createClip(ctx) {
         `[scr][cam]overlay=${x}:${y}:eof_action=repeat,format=yuv420p[v]`;
     }
     const aSrc = ai >= 0 ? `${ai}:a` : `${si}:a`;
-    fg += `;[${aSrc}]aresample=48000,aformat=channel_layouts=stereo,apad[a]`;
+    const fmt = 'aresample=48000,aformat=channel_layouts=stereo,apad';
+    fg += vi < 0 ? `;[${aSrc}]${fmt}[a]`
+      : `;[${aSrc}]${fmt}[m0];[${vi}:a]${fmt}[m1];[m0][m1]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[a]`;
 
     // Duración exacta: la de la pantalla desde el punto común de arranque (evita fuentes infinitas).
     const sDur = (await mediaDuration(sc.path)) || num(o.duration, 0, 3600, 0);
@@ -404,8 +410,8 @@ module.exports = function createClip(ctx) {
     if (m === 'POST' && p === '/api/clip/local') {
       const o = JSON.parse(await readBody(req) || '{}');
       const src = String(o.path || '');
-      const pattern = o.kind === 'meme' ? /^uploadit-meme-\d+\.(png|jpe?g|gif|mp4|mov|m4v)$/i : /^uploadit-(screen|cam)-\d+\.(mp4|mov)$/;
-      if (!['screen', 'cam', 'meme'].includes(o.kind) || !path.isAbsolute(src) || !pattern.test(path.basename(src)) || !fs.existsSync(src)) {
+      const pattern = o.kind === 'meme' ? /^uploadit-meme-\d+\.(png|jpe?g|gif|mp4|mov|m4v)$/i : /^uploadit-(screen|cam|mic)-\d+\.(mp4|mov|m4a)$/;
+      if (!['screen', 'cam', 'meme', 'mic'].includes(o.kind) || !path.isAbsolute(src) || !pattern.test(path.basename(src)) || !fs.existsSync(src)) {
         send(res, 400, { error: 'No encuentro la grabación de la app.' }); return true;
       }
       const dest = path.join(CLIP_DIR, `${o.kind}${path.extname(src)}`);

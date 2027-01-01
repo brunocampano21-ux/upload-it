@@ -7,7 +7,7 @@ enum Prefs {
     static let d = UserDefaults.standard
 
     static func registerDefaults() {
-        d.register(defaults: ["layout": "esquina", "corner": "ad", "camOn": true, "camID": "", "audio": "master",
+        d.register(defaults: ["layout": "esquina", "corner": "ad", "camOn": true, "camID": "", "audio": "master", "mic": false,
                               "countdown": true, "shortcut": "cmdShift6", "autoUpdate": true,
                               "format": "9x16", "preview": true, "res": 1080, "fps": 30, "mbps": 0, "customW": 1080, "customH": 1920])
     }
@@ -22,6 +22,7 @@ enum Prefs {
         set { d.set(newValue, forKey: "meme") }
     }
     static var audio: String { d.string(forKey: "audio") ?? "master" }
+    static var mic: Bool { d.bool(forKey: "mic") }
     static var countdown: Bool { d.bool(forKey: "countdown") }
     static var shortcut: String { d.string(forKey: "shortcut") ?? "cmdShift6" }
     static var autoUpdate: Bool { d.bool(forKey: "autoUpdate") }
@@ -119,6 +120,7 @@ struct SettingsView: View {
     @AppStorage("camOn") private var camOn = true
     @AppStorage("camID") private var camID = ""
     @AppStorage("audio") private var audio = "master"
+    @AppStorage("mic") private var mic = false
     @AppStorage("countdown") private var countdown = true
     @AppStorage("shortcut") private var shortcut = "cmdShift6"
     @AppStorage("autoUpdate") private var autoUpdate = true
@@ -158,6 +160,7 @@ struct SettingsView: View {
                     Text("Máster de Ableton").tag("master")
                     Text("Sin sonido").tag("none")
                 }
+                Toggle("Micrófono (hablar en el vídeo)", isOn: $mic)
                 Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
                 Picker("Tamaño del vídeo", selection: $format) {
                     ForEach(Prefs.formats, id: \.id) { f in

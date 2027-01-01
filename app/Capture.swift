@@ -437,6 +437,7 @@ final class CaptureController: NSObject {
         let sound = submenu("Sonido", icon: Prefs.audio == "none" ? "speaker.slash" : "speaker.wave.2")
         item(sound, "Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
         item(sound, "Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
+        item(m, "Micrófono (hablar en el vídeo)", #selector(toggleMic), Prefs.mic, icon: "mic")
         item(m, "Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown, icon: "timer")
         let quality = submenu("Calidad: \(Prefs.res)p · \(Prefs.fps) fps", icon: "slider.horizontal.3")
         func group(_ title: String, _ key: String, _ options: [(Int, String)], _ current: Int) {
@@ -455,8 +456,8 @@ final class CaptureController: NSObject {
         if let u = Updater.shared.available {
             item(m, "Instalar la versión \(u.version)", #selector(installUpdate), icon: "arrow.down.circle")
         }
+        item(m, "Cómo se usa (plugin en el Máster)", #selector(openGuide), icon: "questionmark.circle")
         let more = submenu("Más", icon: "ellipsis.circle")
-        item(more, "Ver la guía", #selector(openGuide))
         if Updater.shared.available == nil { item(more, "Buscar actualizaciones", #selector(checkUpdates)) }
         more.addItem(.separator())
         item(more, "Salir de Upload-it", #selector(quit))
@@ -497,6 +498,7 @@ final class CaptureController: NSObject {
     }
 
     @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
+    @objc private func toggleMic() { Prefs.d.set(!Prefs.mic, forKey: "mic") }
     @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
     @objc private func pickQuality(_ i: NSMenuItem) {
         let parts = (i.representedObject as? String ?? "").split(separator: ":")
@@ -552,6 +554,7 @@ final class CaptureController: NSObject {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
                                      fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h))
+            if Prefs.mic { try await recorder.startMic() }
         } catch {
             frame.hide()
             _ = await recorder.stop()
@@ -639,6 +642,9 @@ final class CaptureController: NSObject {
             try await Server.post("api/clip/local", ["kind": "screen", "path": screen["path"] ?? "", "start": screen["start"] ?? 0])
             if let cam = r["cam"] as? [String: Any] {
                 try await Server.post("api/clip/local", ["kind": "cam", "path": cam["path"] ?? "", "start": cam["start"] ?? 0])
+            }
+            if let mic = r["mic"] as? [String: Any] {
+                try await Server.post("api/clip/local", ["kind": "mic", "path": mic["path"] ?? "", "start": mic["start"] ?? 0])
             }
             if !memeUsed.isEmpty {
                 // Se pasa una copia temporal, como la pantalla y la cámara.

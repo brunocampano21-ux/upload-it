@@ -96,8 +96,9 @@ struct OnboardingView: View {
     private var connect: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Conecta con Ableton").font(.system(size: 26, weight: .bold))
-            Text("Pon el dispositivo «Beat Uploader» al final de la pista Master. Desde ahí graba el sonido y monta los vídeos.")
-                .foregroundStyle(.secondary).font(.system(size: 14))
+            numbered(1, "Abre tu proyecto en Ableton", "En el navegador de la izquierda: User Library › Presets › Audio Effects › Max Audio Effect › BeatUploader.")
+            numbered(2, "Arrastra «Beat Uploader» a la pista Master", "Ponlo el último, a la derecha de tus efectos, para que grabe el sonido final.")
+            numbered(3, "Espera al punto verde", "Déjalo puesto: sin él no hay sonido ni se monta el vídeo.")
             HStack(spacing: 10) {
                 Circle().fill(ableton ? Color.green : Color.orange).frame(width: 9, height: 9)
                 Text(ableton ? "Conectado con Ableton" : "Esperando a Ableton…").font(.system(size: 14, weight: .medium))

@@ -19,6 +19,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
     private var camStart: Double = 0
     private var camFinished: CheckedContinuation<Void, Never>?
 
+    private var mic: AVAudioRecorder?
+    private var micStart: Double = 0
+
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     static func cameras() -> [[String: Any]] {
@@ -122,6 +125,20 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         out.startRecording(to: url, recordingDelegate: self)
     }
 
+    // MARK: micrófono (la entrada que tenga elegida el Mac)
+
+    func startMic() async throws {
+        guard await AVCaptureDevice.requestAccess(for: .audio) else {
+            throw AppError("Upload-it no tiene permiso para el micrófono. Dáselo en Ajustes del Sistema › Privacidad y seguridad › Micrófono.")
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("uploadit-mic-\(Int(Self.now())).m4a")
+        let r = try AVAudioRecorder(url: url, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                                                          AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 160_000])
+        guard r.record() else { throw AppError("No se pudo grabar el micrófono.") }
+        micStart = Self.now()
+        mic = r
+    }
+
     // MARK: fotogramas de la pantalla
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -160,6 +177,11 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
 
     func stop() async -> [String: Any] {
         var result: [String: Any] = [:]
+        if let r = mic {
+            r.stop()
+            mic = nil
+            if FileManager.default.fileExists(atPath: r.url.path) { result["mic"] = ["path": r.url.path, "start": micStart] }
+        }
         if let s = stream {
             try? await s.stopCapture()
             stream = nil

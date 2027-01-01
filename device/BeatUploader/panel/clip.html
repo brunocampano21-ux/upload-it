@@ -71,15 +71,16 @@
   /* Cómo se verá en cada app (aproximado) */
   .review{align-content:center;justify-items:center;gap:12px;padding:16px}
   .vhead{display:grid;justify-items:center;gap:6px}
-  .vhead>b{font-size:13px}
-  .vhead .vtabs{border:1px solid var(--accent);border-radius:22px;padding:4px}
-  .vhead .vtabs button{font-size:14px;padding:8px 20px;border-radius:18px;color:var(--text)}
-  .vhead .vtabs button.on{background:var(--accent);color:var(--accent-ink)}
+  .mock .phone{cursor:zoom-in}
+  .mock .phone.big{position:fixed;z-index:50;height:94vh;min-height:0;left:50%;top:3vh;transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(0,0,0,.94);cursor:zoom-out}
+  .review video.main.big{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;object-fit:contain;border-radius:0;z-index:50;background:#000}
+  #fsx{display:none;position:fixed;z-index:51;top:14px;right:16px;border:0;border-radius:16px;padding:8px 16px;font-size:13px;font-weight:500;background:#2a2a2a;color:#fff;cursor:pointer}
+  body.fs #fsx{display:block}
   .vtabs{display:flex;gap:3px;background:#0f0f0f;border-radius:18px;padding:3px}
   .vtabs button{border:0;background:none;border-radius:15px;padding:6px 14px;font-size:12px;font-weight:500;color:var(--muted)}
   .vtabs button.on{background:var(--hover);color:var(--text)}
   .phone{display:contents}
-  .mock .phone{display:block;position:relative;height:min(560px,calc(100vh - 330px));min-height:400px;aspect-ratio:1170/2532;background:#000;border:1px solid var(--line);border-radius:30px;overflow:hidden;color:#fff;container-type:size}
+  .mock .phone{display:block;position:relative;height:min(560px,calc(100vh - 320px));min-height:360px;aspect-ratio:1170/2532;background:#000;border:1px solid var(--line);border-radius:30px;overflow:hidden;color:#fff;container-type:size}
   .mock video.main{position:absolute;left:0;top:6%;width:100%;height:85%;object-fit:contain;border-radius:0;box-shadow:none;cursor:pointer}
   .mock.tall video.main{object-fit:cover}
   .ui{display:none;position:absolute;inset:0;pointer-events:none;font-size:3.6cqw;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.7)}
@@ -592,7 +593,7 @@ const vsel = { app: store.get('view', 'video'), profile: false };
 function buildReview(st) {
   const src = `/api/clip/video?v=${srv.final.v}`;
   st.innerHTML = `<div class="review" id="rv">
-    <div class="vhead"><b>Cómo se verá en cada app</b><div class="vtabs">${VIEWS.map(([k, n]) => `<button data-v="${k}">${n}</button>`).join('')}</div></div>
+    <div class="vhead"><div class="vtabs">${VIEWS.map(([k, n]) => `<button data-v="${k}">${n}</button>`).join('')}</div></div>
     <div class="phone">
       <video class="main" id="final" data-v="${srv.final.v}" src="${src}" autoplay loop playsinline></video>
       <div class="ui" id="ui"></div>
@@ -602,7 +603,12 @@ function buildReview(st) {
     <div class="vsub" id="vsub"></div></div>`;
   st.querySelectorAll('.vtabs button').forEach((b) => b.onclick = () => { vsel.app = b.dataset.v; vsel.profile = false; store.set('view', vsel.app); applyView(); });
   const v = $('#final');
-  v.onclick = () => { if (vsel.app !== 'video') v.paused ? v.play() : v.pause(); };
+  // Clic en la vista previa: pantalla completa. Se sale con el botón, con Esc o con otro clic en el móvil.
+  rv.querySelector('.phone').onclick = () => {
+    const el = vsel.app === 'video' ? v : rv.querySelector('.phone');
+    if (vsel.app !== 'video' && el.classList.contains('big')) return closeBig();
+    el.classList.add('big'); document.body.classList.add('fs'); v.play().catch(() => {});
+  };
   v.onloadedmetadata = applyView;
   applyView();
 }
@@ -659,8 +665,16 @@ function appUI(app, user) {
     ${at(bottom(21.5), '', 'pbar')}
     ${at('', tab(HOME) + tab('<circle cx="12" cy="12" r="9"/><path class="pfill" d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
 }
+function closeBig() {
+  document.querySelectorAll('.big').forEach((e) => e.classList.remove('big'));
+  document.body.classList.remove('fs');
+}
+document.body.insertAdjacentHTML('beforeend', '<button id="fsx" type="button">Salir (Esc)</button>');
+document.getElementById('fsx').onclick = closeBig;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBig(); });
 function applyView() {
-  const rv = $('#rv'), v = $('#final'); if (!rv || !v) return;
+  const rv = $('#rv'), v = $('#final'); if (!rv || !v) { closeBig(); return; }
+  if (!document.querySelector('.big')) document.body.classList.remove('fs');
   const app = VIEWS.some(([k]) => k === vsel.app) ? vsel.app : 'video';
   const ratio = v.videoWidth / v.videoHeight || 9 / 16;
   rv.className = `review ${app === 'video' ? '' : 'mock ' + app} ${ratio < 0.62 ? 'tall' : ''} ${app !== 'video' && vsel.profile ? 'profile' : ''}`;
@@ -674,7 +688,7 @@ function applyView() {
   const sub = $('#vsub');
   if (app === 'video') { sub.innerHTML = ''; return; }
   sub.innerHTML = `<div class="vtabs"><button data-p="0" class="${vsel.profile ? '' : 'on'}">Feed</button><button data-p="1" class="${vsel.profile ? 'on' : ''}">Perfil</button></div>
-    <span>${ratio > 0.8 ? 'En el móvil se ve pequeño: para este destino va mejor 9:16.' : 'Vista aproximada.'} Upload-it no está afiliada a TikTok, Instagram ni YouTube.</span>`;
+    <span>${ratio > 0.8 ? 'En el móvil se ve pequeño: para este destino va mejor 9:16.' : ''} No es la vista original de la app (derechos de autor), pero es fiel. Sin afiliación.</span>`;
   sub.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { vsel.profile = b.dataset.p === '1'; applyView(); });
 }
 

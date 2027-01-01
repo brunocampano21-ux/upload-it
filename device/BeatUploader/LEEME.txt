@@ -185,3 +185,7 @@ Al parar sale la vista previa. «Borrar» quita esa toma, «Repetir» la borra y
 y «Grabar otro» la guarda y graba la siguiente. Las tomas salen en «Tus tomas».
 Meme en vez de cámara: mini barra > Opciones > «Meme…». Añade los tuyos y elige con un clic.
 (foto, GIF o vídeo MP4/MOV). Para volver a tu cara, elige la cámara en el mismo menú.
+
+MICRÓFONO
+Actívalo en Opciones para hablar en el vídeo. Usa la entrada de sonido elegida en el Mac.
+Ponte auriculares para que no se cuele el beat de los altavoces.
