@@ -1,5 +1,4 @@
 import AppKit
-import UniformTypeIdentifiers
 
 /// La herramienta de captura: mini barra como la de Mayús+Cmd+5, zona sobre la pantalla,
 /// cuenta atrás, grabación con su pastilla de «Parar», y entrega del clip al panel para publicarlo.
@@ -24,6 +23,7 @@ final class CaptureController: NSObject {
     private var watch: Timer?
     private var layout = Prefs.layout
     private var memeUsed = ""
+    private var memeWindow: MemeWindow?
 
     // MARK: entrada
 
@@ -45,6 +45,9 @@ final class CaptureController: NSObject {
     }
 
     func closeTool() {
+        memeWindow?.onClose = nil
+        memeWindow?.close()
+        memeWindow = nil
         overlays.forEach { $0.window.orderOut(nil) }
         overlays.removeAll()
         toolbar?.orderOut(nil)
@@ -404,13 +407,7 @@ final class CaptureController: NSObject {
             item(cam, c["name"] as? String ?? "Cámara", #selector(pickCamera(_:)), usingCamera && id == currentCamera, id)
         }
 
-        if meme.isEmpty {
-            item(m, "Meme (foto, GIF o vídeo)…", #selector(chooseMeme), icon: "face.smiling")
-        } else {
-            let sub = submenu("Meme", on: usingMeme, icon: "face.smiling")
-            item(sub, (meme as NSString).lastPathComponent, #selector(useMeme), usingMeme)
-            item(sub, "Elegir otro…", #selector(chooseMeme))
-        }
+        item(m, "Meme…", #selector(chooseMeme), usingMeme, icon: "face.smiling")
 
         m.addItem(.separator())
         if layout == "esquina" && Prefs.camOn {
@@ -444,28 +441,25 @@ final class CaptureController: NSObject {
         if !id.isEmpty { Prefs.camID = id }
         for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refitKeepingWidth() }
     }
-    @objc private func useMeme() { Prefs.camOn = true }
-
     @objc private func chooseMeme() {
-        let p = NSOpenPanel()
-        p.message = "Elige la foto, el GIF o el vídeo que saldrá en el hueco de la cámara"
-        p.prompt = "Usar"
-        p.allowedContentTypes = [.png, .jpeg, .gif, .mpeg4Movie, .quickTimeMovie]
-        p.level = .popUpMenu
-        activateApp()
+        guard memeWindow == nil else { return }
         overlays.forEach { $0.window.orderOut(nil) }
         toolbar?.orderOut(nil)
         preview.window?.orderOut(nil)
-        let answer = p.runModal()
+        let w = MemeWindow()
+        w.onClose = { [weak self] picked in self?.memeClosed(picked: picked) }
+        memeWindow = w
+        w.show()
+    }
+
+    private func memeClosed(picked: Bool) {
+        memeWindow = nil
         preview.window?.orderFrontRegardless()
         overlays.forEach { $0.window.orderFrontRegardless() }
         toolbar?.orderFrontRegardless()
         overlays.first { $0.view.selection != nil }?.window.makeKey()
-        guard answer == .OK, let url = p.url else { return }
-        Prefs.meme = url.path
-        Prefs.camOn = true
         // En «solo pantalla» no habría dónde ponerlo.
-        if layout == "pantalla" {
+        if picked && layout == "pantalla" {
             layout = "esquina"
             Prefs.layout = layout
             refreshLayoutButtons()
@@ -492,7 +486,7 @@ final class CaptureController: NSObject {
     // MARK: grabar
 
     func record() {
-        guard state == .choosing else { return }
+        guard state == .choosing, memeWindow == nil else { return }
         guard let sel = overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
               let screen = sel.window.screen else { NSSound.beep(); return }
         let b = sel.view.bounds
