@@ -346,6 +346,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, fs.readFileSync(PANEL_FILE), 'text/html; charset=utf-8');
     const STATIC = { '/manifest.webmanifest': 'application/manifest+json', '/sw.js': 'text/javascript; charset=utf-8',
+      '/clip.css': 'text/css; charset=utf-8', '/clip-page.js': 'text/javascript; charset=utf-8',
       '/icon-192.png': 'image/png', '/icon-512.png': 'image/png', '/apple-touch-icon.png': 'image/png' };
     if (req.method === 'GET' && STATIC[p]) return send(res, 200, fs.readFileSync(path.join(__dirname, 'panel', p.slice(1))), STATIC[p]);
     if (req.method === 'GET' && p === '/clip') return send(res, 200, fs.readFileSync(CLIP_PAGE), 'text/html; charset=utf-8');

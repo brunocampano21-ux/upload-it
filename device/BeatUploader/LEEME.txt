@@ -50,24 +50,18 @@ CLIP VERTICAL (Reels, Shorts y TikTok)  · nuevo en la v3
 Graba un trozo de tu pantalla con tu cámara encima mientras suena el beat, y lo
 publica en vertical (1080 x 1920).
 
-  1. Pulsa «Panel» en el dispositivo y arriba elige «Clip vertical».
-  2. «Elegir pantalla»: el navegador te pide qué pantalla compartir.
-     La primera vez, macOS pedirá permiso de «Grabación de pantalla» para el
-     navegador (Ajustes del Sistema › Privacidad y seguridad). Dáselo y recarga.
-  3. Ableton pasa al frente y la pantalla se oscurece, como con Mayús+Cmd+5:
-     arrastra el recuadro sobre la parte de Ableton que quieres que salga y
-     suelta. Esc cancela. Puedes repetirlo con «Seleccionar zona» o ajustar el
-     recuadro a mano en el panel.
-  4. Elige formato: «Cámara encima» (tu cara en una esquina), «Cámara arriba»
-     (mitad y mitad) o «Solo pantalla».
-  5. Sonido: «Máster» graba limpio lo que sale de Ableton (recomendado).
-  6. Pulsa «Grabar». Ableton pasa al frente, tu zona queda marcada con un borde
-     rojo (el borde no sale en el vídeo) y la cuenta atrás aparece encima.
-     Al llegar a cero ya está grabando: dale al play.
-  7. Para terminar pulsa «■ Parar» en el dispositivo de Ableton (o «Parar» en
-     el panel). Se monta el vídeo y lo ves en el panel.
+  1. Abre Upload-it y pulsa «Grabar clip», o usa Mayús+Cmd+6.
+  2. Arrastra el recuadro sobre la parte de Ableton que quieres que salga.
+  3. En la mini barra elige el diseño: «Cámara encima», «Cámara arriba» o
+     «Solo pantalla». En «Opciones» tienes cámara, sonido, micrófono y más.
+  4. Sonido: «Máster» graba limpio lo que sale de Ableton (recomendado).
+  5. Pulsa «Grabar». Sale la cuenta atrás (Esc la cancela). Al llegar a cero
+     ya está grabando: dale al play.
+  6. Para terminar pulsa «Parar» abajo o «■ Parar» en el dispositivo. La
+     papelera descarta la grabación y te deja empezar otra.
+  7. Se monta el vídeo y lo ves en el panel.
   8. Elige dónde va (Instagram, YouTube Shorts, TikTok, guardar), escribe el
-     texto y pulsa «Publicar». Si la toma no te gusta, «Grabar otra vez».
+     texto y pulsa «Publicar». Si la toma no te gusta, «Repetir».
 
 Notas:
   · Puedes usar el iPhone como cámara: aparece en la lista si está cerca del Mac.

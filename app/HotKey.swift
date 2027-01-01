@@ -2,30 +2,48 @@ import Carbon
 
 /// Atajo de teclado global (funciona aunque Upload-it no esté delante).
 final class HotKey {
-    static var action: (() -> Void)?
+    static var action: (() -> Void)?                          // el de grabar
+    private static var actions: [UInt32: () -> Void] = [:]
+    private static var listening = false
     private var ref: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private let id: UInt32
+
+    init(id: UInt32 = 1) { self.id = id }
 
     func apply(_ name: String) {
         unregister()
-        let combo: (UInt32, UInt32)?
         switch name {
-        case "cmdShift6": combo = (UInt32(kVK_ANSI_6), UInt32(cmdKey | shiftKey))
-        case "ctrlOptCmdU": combo = (UInt32(kVK_ANSI_U), UInt32(controlKey | optionKey | cmdKey))
-        default: combo = nil
+        case "cmdShift6": register(key: kVK_ANSI_6, mods: cmdKey | shiftKey) { HotKey.action?() }
+        case "ctrlOptCmdU": register(key: kVK_ANSI_U, mods: controlKey | optionKey | cmdKey) { HotKey.action?() }
+        default: break
         }
-        guard let (key, mods) = combo else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { HotKey.action?() }
-            return noErr
-        }, 1, &spec, nil, &handler)
-        let id = EventHotKeyID(signature: OSType(0x5550_4954), id: 1) // "UPIT"
-        RegisterEventHotKey(key, mods, id, GetApplicationEventTarget(), 0, &ref)
+    }
+
+    func register(key: Int, mods: Int, action: @escaping () -> Void) {
+        unregister()
+        HotKey.listen()
+        HotKey.actions[id] = action
+        let hotKeyID = EventHotKeyID(signature: OSType(0x5550_4954), id: id) // "UPIT"
+        RegisterEventHotKey(UInt32(key), UInt32(mods), hotKeyID, GetApplicationEventTarget(), 0, &ref)
     }
 
     func unregister() {
         if let r = ref { UnregisterEventHotKey(r); ref = nil }
-        if let h = handler { RemoveEventHandler(h); handler = nil }
+        HotKey.actions[id] = nil
+    }
+
+    /// Un solo receptor para todos los atajos; cada uno se distingue por su número.
+    private static func listen() {
+        guard !listening else { return }
+        listening = true
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var pressed = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &pressed)
+            let id = pressed.id
+            DispatchQueue.main.async { HotKey.actions[id]?() }
+            return noErr
+        }, 1, &spec, nil, nil)
     }
 }

@@ -260,8 +260,13 @@ enum ToolIcons {
 final class FrameOverlay {
     private var window: NSWindow?
 
-    func show(around zone: NSRect, countdown: Int) async {
+    private var cancelled = false
+    func cancel() { cancelled = true }
+
+    /// Devuelve falso si se canceló durante la cuenta atrás.
+    func show(around zone: NSRect, countdown: Int) async -> Bool {
         hide()
+        cancelled = false
         let pad: CGFloat = 6                                  // el borde queda fuera de la zona grabada
         let frame = zone.insetBy(dx: -pad, dy: -pad)
         let w = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -279,15 +284,17 @@ final class FrameOverlay {
         w.orderFrontRegardless()
         window = w
         var n = countdown
-        while n > 0 {
+        while n > 0 && !cancelled {
             v.number = n
             v.needsDisplay = true
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            for _ in 0..<10 where !cancelled { try? await Task.sleep(nanoseconds: 100_000_000) }
             n -= 1
         }
+        if cancelled { hide(); return false }
         v.number = 0
         v.needsDisplay = true
         v.displayIfNeeded()
+        return true
     }
 
     func hide() {

@@ -1,5 +1,5 @@
 // Upload-it — clips verticales (Reels, Shorts, TikTok).
-// El navegador graba la zona de pantalla y la cámara; el dispositivo de Ableton graba el Máster.
+// La app de Mac graba la zona de pantalla y la cámara; el dispositivo de Ableton graba el Máster.
 // Aquí se juntan las tres cosas en un MP4 1080x1920 y se publica.
 
 'use strict';
@@ -9,7 +9,7 @@ const os = require('os');
 const { exec, spawn } = require('child_process');
 
 const GRAPH = 'https://graph.facebook.com/v25.0';
-// Mismas medidas que usa la vista previa del panel (clip.html).
+// Mismas medidas que usa la vista previa de la app (Preview.swift).
 const CORNER = { w: 420, h: 560, margin: 48, top: 180, bottom: 400, radius: 44 };
 const TOP_CAM_H = 768;
 // Medidas para cualquier formato (en 1080x1920 salen exactamente las de arriba).
@@ -88,49 +88,6 @@ module.exports = function createClip(ctx) {
     clip.stopRequested = true;
     status('Terminando el clip…');
     return true;
-  }
-
-  // ---------- Selector de zona nativo (selector.js, solo macOS) ----------
-  const SELECTOR = path.join(__dirname, 'selector.js');
-  const isMac = process.platform === 'darwin' || process.env.BU_FAKE_MAC === '1';
-  let frameProc = null, browserId = null;
-  function osa(args) { return spawn('osascript', ['-l', 'JavaScript', SELECTOR, ...args.map(String)]); }
-  function pickZone(aspect) {
-    return new Promise((resolve, reject) => {
-      const p = osa(['pick', aspect]); let buf = '', err = '';
-      const t = setTimeout(() => p.kill(), 180000);
-      p.stdout.on('data', (d) => { buf += d; });
-      p.stderr.on('data', (d) => { err += d; });
-      p.on('close', () => {
-        clearTimeout(t);
-        const line = buf.trim().split('\n').pop();
-        try { resolve(JSON.parse(line)); }
-        catch (_) { log('Selector:', err.slice(-300)); reject(new Error('No se pudo abrir el selector de zona.')); }
-      });
-    });
-  }
-  function hideFrame() { if (frameProc) { frameProc.kill(); frameProc = null; } }
-  // Muestra el borde (y la cuenta atrás) sobre Ableton; resuelve cuando hay que empezar a grabar.
-  function showFrame(o) {
-    hideFrame();
-    const c = o.crop || {};
-    return new Promise((resolve) => {
-      const p = frameProc = osa(['frame', num(o.screen, 0, 8, 0), num(c.x, 0, 1, 0), num(c.y, 0, 1, 0), num(c.w, 0.01, 1, 1), num(c.h, 0.01, 1, 1), num(o.countdown, 0, 10, 0), o.focus === false ? 0 : 1]);
-      let buf = '', done = false;
-      const go = () => { if (!done) { done = true; resolve(); } };
-      setTimeout(go, (num(o.countdown, 0, 10, 0) + 4) * 1000); // por si algo falla, no se queda colgado
-      p.stdout.on('data', (d) => {
-        buf += d;
-        for (const line of buf.split('\n')) {
-          if (line.startsWith('prev:')) browserId = line.slice(5).trim();
-          if (line.trim() === 'go') go();
-        }
-      });
-      p.on('close', () => { if (frameProc === p) frameProc = null; go(); });
-    });
-  }
-  function backToBrowser() {
-    if (isMac && browserId && /^[\w.-]+$/.test(browserId)) exec(`open -b ${browserId}`);
   }
 
   // ---------- Montaje vertical ----------
@@ -360,28 +317,15 @@ module.exports = function createClip(ctx) {
       recordingAudio: !!clip.rec, audioMode: clip.audioMode,
       final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration },
       takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration })),
-      publish: clip.publish, inAbleton: !!maxApi, nativePicker: isMac, youtube: ytConnected(), channel: ytChannel(), name: beatName(),
+      publish: clip.publish, inAbleton: !!maxApi, youtube: ytConnected(), channel: ytChannel(), name: beatName(),
       instagram: ig ? { connected: true, username: ig.username, page: ig.page } : { connected: false },
     };
   }
-  const EXT = { mp4: 'mp4', webm: 'webm' };
-
   async function handle(req, res, u, p) {
     if (!p.startsWith('/api/clip/') && !p.startsWith('/api/ig/')) return false;
     const m = req.method;
     if (m === 'GET' && p === '/api/clip/state') { send(res, 200, publicState()); return true; }
 
-    if (m === 'POST' && p === '/api/clip/pick') {
-      if (!isMac) { send(res, 501, { error: 'El selector de zona solo funciona en el Mac.' }); return true; }
-      const o = JSON.parse(await readBody(req) || '{}');
-      try { send(res, 200, await pickZone(num(o.aspect, 0, 10, 0))); } catch (e) { send(res, 500, { error: e.message }); }
-      return true;
-    }
-    if (m === 'POST' && p === '/api/clip/arm') {
-      const o = JSON.parse(await readBody(req) || '{}');
-      if (isMac) await showFrame(o);
-      send(res, 200, { ok: true }); return true;
-    }
     if (m === 'POST' && p === '/api/clip/start') {
       if (['recording', 'uploading', 'rendering'].includes(clip.stage)) { send(res, 409, { error: 'Ya hay un clip en marcha.' }); return true; }
       const o = JSON.parse(await readBody(req) || '{}');
@@ -394,13 +338,11 @@ module.exports = function createClip(ctx) {
     }
     if (m === 'POST' && p === '/api/clip/stop') {
       clip.stage = 'uploading'; clip.message = 'Guardando la toma…';
-      hideFrame(); backToBrowser();
       try { if (clip.rec) clip.audio = await audioStop(); }
       catch (e) { clip.stage = 'error'; clip.message = e.message; send(res, 500, { error: e.message }); return true; }
       send(res, 200, { ok: true }); return true;
     }
     if (m === 'POST' && p === '/api/clip/cancel') {
-      hideFrame();
       try { if (clip.rec) await audioStop(); } catch (_) {}
       clip.stage = 'idle'; clip.message = ''; clip.stopRequested = false;
       status('Listo');
@@ -417,15 +359,6 @@ module.exports = function createClip(ctx) {
       const dest = path.join(CLIP_DIR, `${o.kind}${path.extname(src)}`);
       fs.copyFileSync(src, dest); fs.rmSync(src, { force: true });
       clip.media[o.kind] = { path: dest, start: Number(o.start) || Date.now(), hasAudio: false };
-      send(res, 200, { ok: true }); return true;
-    }
-    if (m === 'PUT' && p === '/api/clip/media') {
-      const kind = u.searchParams.get('kind');
-      const ext = EXT[u.searchParams.get('ext')] || 'webm';
-      if (!['screen', 'cam'].includes(kind)) { send(res, 400, { error: 'Tipo no válido' }); return true; }
-      const dest = path.join(CLIP_DIR, `${kind}.${ext}`);
-      await new Promise((ok, ko) => { const w = fs.createWriteStream(dest); req.pipe(w); w.on('finish', ok); w.on('error', ko); });
-      clip.media[kind] = { path: dest, start: Number(u.searchParams.get('start')) || Date.now(), hasAudio: u.searchParams.get('audio') === '1' };
       send(res, 200, { ok: true }); return true;
     }
     if (m === 'POST' && p === '/api/clip/render') {
@@ -489,5 +422,5 @@ module.exports = function createClip(ctx) {
     send(res, 404, { error: 'No encontrado' }); return true;
   }
 
-  return { handle, onDeviceStop, isRecording: () => !!clip.rec, isMac };
+  return { handle, onDeviceStop, isRecording: () => !!clip.rec };
 };
