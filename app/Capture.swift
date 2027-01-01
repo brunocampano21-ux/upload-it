@@ -371,43 +371,69 @@ final class CaptureController: NSObject {
     @objc private func optionsPressed(_ sender: NSButton) {
         let m = NSMenu()
         m.autoenablesItems = false
-        func header(_ t: String) { let i = m.addItem(withTitle: t, action: nil, keyEquivalent: ""); i.isEnabled = false }
-        func item(_ t: String, _ sel: Selector, _ on: Bool = false, _ obj: Any? = nil) {
-            let i = m.addItem(withTitle: t, action: sel, keyEquivalent: "")
+
+        @discardableResult
+        func item(_ menu: NSMenu, _ t: String, _ sel: Selector?, _ on: Bool = false, _ obj: Any? = nil, icon: String? = nil) -> NSMenuItem {
+            let i = menu.addItem(withTitle: t, action: sel, keyEquivalent: "")
             i.target = self; i.state = on ? .on : .off; i.representedObject = obj
+            if let icon { i.image = NSImage(systemSymbolName: icon, accessibilityDescription: nil) }
+            return i
         }
-        header("Cámara")
+        /// Una fila que abre su propia lista, para que el menú principal sea corto.
+        func submenu(_ t: String, on: Bool = false, icon: String? = nil) -> NSMenu {
+            let parent = item(m, t, nil, on, icon: icon)
+            let sub = NSMenu()
+            sub.autoenablesItems = false
+            parent.submenu = sub
+            return sub
+        }
+        func header(_ t: String) { let i = m.addItem(withTitle: t, action: nil, keyEquivalent: ""); i.isEnabled = false }
+
         let meme = Prefs.meme
-        item("Sin cámara", #selector(pickCamera(_:)), !Prefs.camOn, "")
-        for c in Recorder.cameras() {
+        let cameras = Recorder.cameras()
+        let usingMeme = Prefs.camOn && !meme.isEmpty
+        let usingCamera = Prefs.camOn && meme.isEmpty
+        let currentCamera = Prefs.camID.isEmpty ? (cameras.first?["id"] as? String ?? "") : Prefs.camID
+
+        header("Encima del vídeo")
+        item(m, "Nada", #selector(pickCamera(_:)), !Prefs.camOn, "", icon: "nosign")
+
+        let cam = submenu("Cámara", on: usingCamera, icon: "camera")
+        for c in cameras {
             let id = c["id"] as? String ?? ""
-            let selected = Prefs.camOn && meme.isEmpty && (Prefs.camID == id || (Prefs.camID.isEmpty && id == (Recorder.cameras().first?["id"] as? String)))
-            item(c["name"] as? String ?? "Cámara", #selector(pickCamera(_:)), selected, id)
+            item(cam, c["name"] as? String ?? "Cámara", #selector(pickCamera(_:)), usingCamera && id == currentCamera, id)
         }
-        if !meme.isEmpty { item("Meme: \((meme as NSString).lastPathComponent)", #selector(useMeme), Prefs.camOn) }
-        item("Meme en vez de cámara: elegir archivo…", #selector(chooseMeme))
-        if layout == "esquina" {
-            m.addItem(.separator())
-            header("Esquina de la cámara")
-            for c in Prefs.corners { item(c.1, #selector(pickCorner(_:)), Prefs.corner == c.0, c.0) }
-        }
-        m.addItem(.separator())
-        header("Sonido")
-        item("Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
-        item("Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
-        m.addItem(.separator())
-        item("Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown)
-        m.addItem(.separator())
-        item("Panel de publicación", #selector(openPanel))
-        item("Ajustes…", #selector(openSettings))
-        item("Ver la guía", #selector(openGuide))
-        if let u = Updater.shared.available {
-            item("Instalar la versión \(u.version)", #selector(installUpdate))
+
+        if meme.isEmpty {
+            item(m, "Meme (foto, GIF o vídeo)…", #selector(chooseMeme), icon: "face.smiling")
         } else {
-            item("Buscar actualizaciones", #selector(checkUpdates))
+            let sub = submenu("Meme", on: usingMeme, icon: "face.smiling")
+            item(sub, (meme as NSString).lastPathComponent, #selector(useMeme), usingMeme)
+            item(sub, "Elegir otro…", #selector(chooseMeme))
         }
+
         m.addItem(.separator())
-        item("Salir de Upload-it", #selector(quit))
+        if layout == "esquina" && Prefs.camOn {
+            let corner = submenu("Esquina", icon: "rectangle.inset.topright.filled")
+            for c in Prefs.corners { item(corner, c.1, #selector(pickCorner(_:)), Prefs.corner == c.0, c.0) }
+        }
+        let sound = submenu("Sonido", icon: Prefs.audio == "none" ? "speaker.slash" : "speaker.wave.2")
+        item(sound, "Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
+        item(sound, "Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
+        item(m, "Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown, icon: "timer")
+
+        m.addItem(.separator())
+        item(m, "Panel de publicación", #selector(openPanel), icon: "square.and.arrow.up")
+        item(m, "Ajustes…", #selector(openSettings), icon: "gearshape")
+        // Una versión nueva se ve a la primera; lo demás va dentro de «Más».
+        if let u = Updater.shared.available {
+            item(m, "Instalar la versión \(u.version)", #selector(installUpdate), icon: "arrow.down.circle")
+        }
+        let more = submenu("Más", icon: "ellipsis.circle")
+        item(more, "Ver la guía", #selector(openGuide))
+        if Updater.shared.available == nil { item(more, "Buscar actualizaciones", #selector(checkUpdates)) }
+        more.addItem(.separator())
+        item(more, "Salir de Upload-it", #selector(quit))
         m.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 6), in: sender)
     }
 

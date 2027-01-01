@@ -183,5 +183,5 @@ plantilla de Ableton lo sigan encontrando.
 TOMAS Y MEMES
 Al parar sale la vista previa. «Borrar» quita esa toma, «Repetir» la borra y graba otra,
 y «Grabar otro» la guarda y graba la siguiente. Las tomas salen en «Tus tomas».
-Meme en vez de cámara: mini barra > Opciones > «Meme en vez de cámara: elegir archivo…»
+Meme en vez de cámara: mini barra > Opciones > «Meme»
 (foto, GIF o vídeo MP4/MOV). Para volver a tu cara, elige la cámara en el mismo menú.
