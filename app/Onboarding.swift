@@ -5,6 +5,7 @@ import SwiftUI
 /// Guía corta del primer arranque. Se puede saltar o pasar pasos.
 struct OnboardingView: View {
     var onFinish: () -> Void
+    var onStep: (Int) -> Void = { _ in }
     @State private var step = 0
     @State private var screenOK = CGPreflightScreenCaptureAccess()
     @State private var cameraOK = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
@@ -64,6 +65,7 @@ struct OnboardingView: View {
         .background(Color(white: 0.07))
         .preferredColorScheme(.dark)
         .onReceive(ticker) { _ in refresh() }
+        .onChange(of: step) { _, now in onStep(now) }
         .onAppear { refresh() }
     }
 
@@ -96,24 +98,37 @@ struct OnboardingView: View {
     private var connect: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Conecta con Ableton").font(.system(size: 26, weight: .bold))
-            numbered(1, "Abre tu proyecto en Ableton", "En el navegador de la izquierda: User Library › Presets › Audio Effects › Max Audio Effect › BeatUploader.")
-            numbered(2, "Arrastra «Beat Uploader» a la pista Master", "Ponlo el último, a la derecha de tus efectos, para que grabe el sonido final.")
-            numbered(3, "Espera al punto verde", "Déjalo puesto: sin él no hay sonido ni se monta el vídeo.")
+            Text("Abre tu proyecto y arrastra este icono a la pista Master de Ableton. Déjalo el último, detrás de tus efectos.")
+                .foregroundStyle(.secondary).font(.system(size: 14))
+            HStack(spacing: 14) {
+                DeviceTile(url: deviceFolder.appendingPathComponent("Beat Uploader.amxd"))
+                    .frame(width: 72, height: 72)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Beat Uploader").font(.system(size: 15, weight: .semibold))
+                    Text("Arrástrame al Master").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
             HStack(spacing: 10) {
                 Circle().fill(ableton ? Color.green : Color.orange).frame(width: 9, height: 9)
                 Text(ableton ? "Conectado con Ableton" : "Esperando a Ableton…").font(.system(size: 14, weight: .medium))
             }
-            .padding(.vertical, 12).padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.06)))
-            Button("Mostrar el dispositivo en Finder") {
-                let d = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Music/Ableton/User Library/Presets/Audio Effects/Max Audio Effect/BeatUploader")
+            Text("Para no repetirlo en cada proyecto nuevo: en Ableton, Archivo › Guardar Live Set como predeterminado (con el Set vacío y el plugin puesto).")
+                .font(.system(size: 12)).foregroundStyle(.tertiary)
+            Button("¿No se deja arrastrar? Verlo en Finder") {
+                let d = deviceFolder
                 if FileManager.default.fileExists(atPath: d.path) { NSWorkspace.shared.activateFileViewerSelecting([d]) }
                 else { NSWorkspace.shared.open(d.deletingLastPathComponent()) }
             }
             .buttonStyle(.link)
         }
+    }
+
+    private var deviceFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Music/Ableton/User Library/Presets/Audio Effects/Max Audio Effect/BeatUploader")
     }
 
     private var howTo: some View {
@@ -158,6 +173,43 @@ struct OnboardingView: View {
     }
 }
 
+/// Icono del dispositivo que se arrastra a Ableton como si saliera del Finder.
+private struct DeviceTile: NSViewRepresentable {
+    let url: URL
+    func makeNSView(context: Context) -> DeviceDragView { DeviceDragView(url: url) }
+    func updateNSView(_ view: DeviceDragView, context: Context) {}
+}
+
+private final class DeviceDragView: NSView, NSDraggingSource {
+    private let url: URL
+
+    init(url: URL) {
+        self.url = url
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("no se usa") }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+
+    private var icon: NSImage { NSWorkspace.shared.icon(forFile: url.path) }
+
+    override func draw(_ dirtyRect: NSRect) { icon.draw(in: bounds) }
+
+    override func mouseDown(with event: NSEvent) {}
+
+    override func mouseDragged(with event: NSEvent) {
+        guard FileManager.default.fileExists(atPath: url.path) else { NSSound.beep(); return }
+        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        item.setDraggingFrame(bounds, contents: icon)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
+}
+
 @MainActor
 final class OnboardingWindow {
     private var window: NSWindow?
@@ -172,7 +224,8 @@ final class OnboardingWindow {
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
             w.appearance = NSAppearance(named: .darkAqua)
-            w.contentView = NSHostingView(rootView: OnboardingView { [weak self] in self?.finish() })
+            w.contentView = NSHostingView(rootView: OnboardingView(onFinish: { [weak self] in self?.finish() },
+                                                                   onStep: { [weak w] step in w?.level = step == 2 ? .floating : .normal }))
             w.center()
             window = w
         }
