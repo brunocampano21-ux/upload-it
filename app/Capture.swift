@@ -628,6 +628,8 @@ final class CaptureController: NSObject {
         pill?.orderOut(nil); pill = nil
         frame.hide()
         let duration = Date().timeIntervalSince(startedAt)
+        // El panel sale ya, mientras se monta el vídeo.
+        AppDelegate.shared?.showPanel(path: "clip")
         do {
             try await Server.post("api/clip/stop")
             let r = await recorder.stop()
@@ -651,7 +653,6 @@ final class CaptureController: NSObject {
                                                       "size": ["w": out.w, "h": out.h], "fps": Prefs.fps, "mbps": Prefs.mbps,
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
-            AppDelegate.shared?.showPanel(path: "clip")
         } catch {
             state = .idle
             alert("No se pudo guardar el clip", Recorder.explain(error))

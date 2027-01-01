@@ -330,7 +330,7 @@ const MIME = { '.wav': 'audio/wav', '.aif': 'audio/aiff', '.aiff': 'audio/aiff',
 const clip = require('./clip.js')({
   request, form, apiError, runFfmpeg, mediaDuration: audioDuration, accessToken, maxApi, toMax, status, log,
   send, readBody, readJSON, writeJSON, WORK_DIR, OUT_DIR, APP_DIR, safeName,
-  beatRecording: () => !!rec, ytConnected: () => !!(clientCreds() && readJSON(TOKEN_FILE)), beatName: () => state.name,
+  beatRecording: () => !!rec, ytConnected: () => !!(clientCreds() && readJSON(TOKEN_FILE)), beatName: () => state.name, ytChannel: () => state.channel,
 });
 const CLIP_PAGE = path.join(__dirname, 'panel', 'clip.html');
 

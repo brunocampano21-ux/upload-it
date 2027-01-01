@@ -21,6 +21,7 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
         w.minSize = NSSize(width: 960, height: 660)
         w.center()
         w.setFrameAutosaveName("UploadItMain")
+        w.collectionBehavior = [.moveToActiveSpace]
         super.init(window: w)
 
         let config = WKWebViewConfiguration()
@@ -54,13 +55,27 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     /// Muestra el panel en una página: "" (vídeo largo) o "clip".
     func show(path: String) {
         pending = path
-        window?.makeKeyAndOrderFront(nil)
-        activateApp()
+        comeToFront()
         if let b = base {
             let target = b.appendingPathComponent(path)
             if web.url?.path != target.path { web.load(URLRequest(url: target)) }
         } else {
             connect()
+        }
+    }
+
+    /// macOS no deja que una app se ponga delante sola (se quedaría detrás de Ableton):
+    /// se ordena la ventana por encima y se pide al sistema que active Upload-it.
+    private func comeToFront() {
+        window?.deminiaturize(nil)
+        window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
+        activateApp()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard !NSApp.isActive else { return }
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
         }
     }
 

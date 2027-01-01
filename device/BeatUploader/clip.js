@@ -26,7 +26,7 @@ function geometry(W, H) {
 
 module.exports = function createClip(ctx) {
   const { request, form, apiError, runFfmpeg, mediaDuration, accessToken, maxApi, toMax, status, log,
-    send, readBody, readJSON, writeJSON, WORK_DIR, OUT_DIR, APP_DIR, safeName, beatRecording, ytConnected, beatName } = ctx;
+    send, readBody, readJSON, writeJSON, WORK_DIR, OUT_DIR, APP_DIR, safeName, beatRecording, ytConnected, ytChannel, beatName } = ctx;
   const CLIP_DIR = path.join(WORK_DIR, 'clip');
   const IG_FILE = path.join(APP_DIR, 'instagram.json');
   fs.mkdirSync(CLIP_DIR, { recursive: true });
@@ -354,7 +354,7 @@ module.exports = function createClip(ctx) {
       recordingAudio: !!clip.rec, audioMode: clip.audioMode,
       final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration },
       takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration })),
-      publish: clip.publish, inAbleton: !!maxApi, nativePicker: isMac, youtube: ytConnected(), name: beatName(),
+      publish: clip.publish, inAbleton: !!maxApi, nativePicker: isMac, youtube: ytConnected(), channel: ytChannel(), name: beatName(),
       instagram: ig ? { connected: true, username: ig.username, page: ig.page } : { connected: false },
     };
   }
