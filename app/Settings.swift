@@ -187,6 +187,8 @@ extension Notification.Name {
 final class SettingsWindow {
     private var window: NSWindow?
 
+    var isOpen: Bool { window.map { $0.isVisible || $0.isMiniaturized } ?? false }
+
     func show() {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
@@ -197,6 +199,7 @@ final class SettingsWindow {
             w.center()
             window = w
         }
+        window?.deminiaturize(nil)
         window?.makeKeyAndOrderFront(nil)
         activateApp()
     }

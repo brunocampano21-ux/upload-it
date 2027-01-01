@@ -161,7 +161,7 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="modes"><a href="/">Vídeo largo</a><a class="on" href="/clip">Clip vertical</a><button class="inst" id="install" hidden>Instalar como app</button></nav>
+  <nav class="modes"><a href="/">Vídeo largo</a><a class="on" href="/clip">Clip vertical</a><button class="inst" id="install" hidden>Instalar como app</button><button class="inst" id="newclip" hidden>Nuevo clip</button></nav>
   <div class="modal">
     <div class="head">
       <h1 id="title">Clip vertical</h1>
@@ -708,7 +708,14 @@ if (window.NATIVE) (() => {
 </script>
 <script>
 // Instalar el panel como app (ventana propia e icono en el Dock)
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// Botón «Nuevo clip»: solo dentro de la app.
+(() => {
+  const nb = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit;
+  const b = document.getElementById('newclip');
+  if (!nb) return;
+  b.hidden = false;
+  b.onclick = () => nb.postMessage({ cmd: 'capture' });
+})();
 (() => {
   const btn = document.getElementById('install'); let ev = null;
   const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches;

@@ -56,9 +56,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Volver a la app te deja donde estabas. La herramienta solo sale si no había nada abierto.
         if onboarding != nil { onboarding?.show() }
+        else if settings.isOpen { settings.show() }
+        else if panel?.isOpen == true { panel?.bringBack() }
         else if capture.state == .idle { capture.showTool() }
-        return true
+        return false
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

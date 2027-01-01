@@ -42,6 +42,15 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
 
     func reload() { if base == nil { connect() } else { web.reload() } }
 
+    var isOpen: Bool { window.map { $0.isVisible || $0.isMiniaturized } ?? false }
+
+    /// Vuelve a ponerlo delante tal como estaba, sin cambiar de página.
+    func bringBack() {
+        window?.deminiaturize(nil)
+        window?.makeKeyAndOrderFront(nil)
+        activateApp()
+    }
+
     /// Muestra el panel en una página: "" (vídeo largo) o "clip".
     func show(path: String) {
         pending = path
@@ -94,7 +103,15 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
         let local = url.host == "localhost" || url.host == "127.0.0.1"
         if ["about", "data", "blob"].contains(url.scheme ?? "") { decisionHandler(.allow); return }
         // Google no deja iniciar sesión dentro de apps: la conexión con YouTube se hace en el navegador.
-        if local && url.path == "/auth" { NSWorkspace.shared.open(url); decisionHandler(.cancel); return }
+        if local && url.path == "/auth" {
+            decisionHandler(.cancel)
+            // Si Ableton ya no está, se enseña «Abre Ableton» en vez de una página de error en el navegador.
+            Task { @MainActor in
+                if await Server.base() != nil { NSWorkspace.shared.open(url) }
+                else { self.base = nil; self.pending = ""; self.connect() }
+            }
+            return
+        }
         if local { decisionHandler(.allow); return }
         NSWorkspace.shared.open(url)
         decisionHandler(.cancel)

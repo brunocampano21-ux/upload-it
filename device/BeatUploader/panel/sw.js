@@ -1,4 +1,3 @@
-// Upload-it: necesario para poder instalar el panel como app. No guarda nada en caché.
+// Resto de la antigua app de Chrome: se borra solo del navegador que lo tuviera instalado.
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)));
+self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));
