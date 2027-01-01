@@ -38,7 +38,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
 
     // MARK: empezar
 
-    func start(displayID: CGDirectDisplayID, crop: CGRect, scale: CGFloat, camera: Bool, cameraID: String?) async throws {
+    func start(displayID: CGDirectDisplayID, crop: CGRect, scale: CGFloat, camera: Bool, cameraID: String?,
+               fps: Int, maxHeight: Int) async throws {
         _ = await stop()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
@@ -50,7 +51,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         let W = CGFloat(display.width), H = CGFloat(display.height)       // en puntos
         let source = CGRect(x: crop.minX * W, y: crop.minY * H, width: crop.width * W, height: crop.height * H).integral
         var pw = Int(source.width * scale), ph = Int(source.height * scale)
-        let limit = 2400                                                   // suficiente para 1080x1920
+        let limit = maxHeight                                              // suficiente para el vídeo final
         if ph > limit { pw = pw * limit / ph; ph = limit }
         pw -= pw % 2; ph -= ph % 2
 
@@ -58,14 +59,14 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         cfg.sourceRect = source
         cfg.width = pw
         cfg.height = ph
-        cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.showsCursor = true
         cfg.queueDepth = 6
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("uploadit-screen-\(Int(Self.now())).mp4")
         let w = try AVAssetWriter(outputURL: url, fileType: .mp4)
-        let bitrate = min(30_000_000, max(6_000_000, pw * ph * 6))
+        let bitrate = min(60_000_000, max(6_000_000, pw * ph * 6 * fps / 30))
         let settings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.h264,
             AVVideoWidthKey: pw,
@@ -73,8 +74,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: bitrate,
                 AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-                AVVideoExpectedSourceFrameRateKey: 30,
-                AVVideoMaxKeyFrameIntervalKey: 60,
+                AVVideoExpectedSourceFrameRateKey: fps,
+                AVVideoMaxKeyFrameIntervalKey: fps * 2,
             ],
         ]
         let inp = AVAssetWriterInput(mediaType: .video, outputSettings: settings)

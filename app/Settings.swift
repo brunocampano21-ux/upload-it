@@ -9,7 +9,7 @@ enum Prefs {
     static func registerDefaults() {
         d.register(defaults: ["layout": "esquina", "corner": "ad", "camOn": true, "camID": "", "audio": "master",
                               "countdown": true, "shortcut": "cmdShift6", "autoUpdate": true,
-                              "format": "9x16", "preview": true, "customW": 1080, "customH": 1920])
+                              "format": "9x16", "preview": true, "res": 1080, "fps": 30, "mbps": 0, "customW": 1080, "customH": 1920])
     }
 
     static var layout: String { get { d.string(forKey: "layout") ?? "esquina" } set { d.set(newValue, forKey: "layout") } }
@@ -74,9 +74,24 @@ enum Prefs {
     static var customH: Int { get { even(d.integer(forKey: "customH"), 1920) } set { d.set(newValue, forKey: "customH") } }
     private static func even(_ v: Int, _ fallback: Int) -> Int { v < 240 || v > 3840 ? fallback : v / 2 * 2 }
 
-    /// Tamaño del vídeo final en píxeles.
+    // MARK: calidad del clip
+
+    static let resolutions: [(Int, String)] = [(720, "720p"), (1080, "1080p"), (1440, "1440p")]
+    static let frameRates: [(Int, String)] = [(30, "30 fps"), (60, "60 fps")]
+    static let bitrates: [(Int, String)] = [(0, "Automático"), (8, "8 Mbps · unos 60 MB por minuto"),
+                                            (12, "12 Mbps · unos 90 MB por minuto"), (20, "20 Mbps · unos 150 MB por minuto")]
+    static var res: Int { let v = d.integer(forKey: "res"); return resolutions.contains { $0.0 == v } ? v : 1080 }
+    static var fps: Int { d.integer(forKey: "fps") == 60 ? 60 : 30 }
+    static var mbps: Int { let v = d.integer(forKey: "mbps"); return bitrates.contains { $0.0 == v } ? v : 0 }
+
+    /// Tamaño de un formato a la resolución elegida (las medidas de la lista son las de 1080p).
+    static func scaled(_ w: Int, _ h: Int) -> (w: Int, h: Int) {
+        let k = min(Double(res) / 1080, 3840 / Double(max(w, h)))
+        return (Int((Double(w) * k / 2).rounded()) * 2, Int((Double(h) * k / 2).rounded()) * 2)
+    }
+    /// Tamaño del vídeo final en píxeles. El personalizado se respeta tal cual.
     static var outSize: (w: Int, h: Int) {
-        if let f = formats.first(where: { $0.id == format }) { return (f.w, f.h) }
+        if let f = formats.first(where: { $0.id == format }) { return scaled(f.w, f.h) }
         return (customW, customH)
     }
     /// Texto corto para la mini barra ("9:16" o "1200×1600").
@@ -110,6 +125,9 @@ struct SettingsView: View {
     @AppStorage("format") private var format = "9x16"
     @AppStorage("customW") private var customW = 1080
     @AppStorage("customH") private var customH = 1920
+    @AppStorage("res") private var res = 1080
+    @AppStorage("fps") private var fps = 30
+    @AppStorage("mbps") private var mbps = 0
     @ObservedObject private var updater = Updater.shared
     @State private var cameras: [[String: Any]] = Recorder.cameras()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -142,7 +160,10 @@ struct SettingsView: View {
                 }
                 Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
                 Picker("Tamaño del vídeo", selection: $format) {
-                    ForEach(Prefs.formats, id: \.id) { Text("\($0.name) · \($0.w)×\($0.h)").tag($0.id) }
+                    ForEach(Prefs.formats, id: \.id) { f in
+                        let s = Prefs.scaled(f.w, f.h)
+                        Text("\(f.name) · \(s.w)×\(s.h)").tag(f.id)
+                    }
                     Text("Personalizado").tag("custom")
                 }
                 if format == "custom" {
@@ -154,6 +175,19 @@ struct SettingsView: View {
                     }
                 }
                 Text((Prefs.formats.first { $0.id == format })?.info ?? "El tamaño que tú quieras, entre 240 y 3840 píxeles por lado.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section("Calidad del clip") {
+                Picker("Resolución", selection: $res) {
+                    ForEach(Prefs.resolutions, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                Picker("Fotogramas", selection: $fps) {
+                    ForEach(Prefs.frameRates, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                Picker("Bitrate", selection: $mbps) {
+                    ForEach(Prefs.bitrates, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                Text("Para redes, 1080p es lo recomendable: 1440p y 60 fps pesan más, cargan más el Mac y cada red puede reducirlos. El tamaño personalizado no cambia con la resolución.")
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("General") {
@@ -192,8 +226,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 520, height: 680)
         .onAppear { cameras = Recorder.cameras(); atLogin = SMAppService.mainApp.status == .enabled }
     }
 }

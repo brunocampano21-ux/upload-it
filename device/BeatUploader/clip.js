@@ -157,6 +157,12 @@ module.exports = function createClip(ctx) {
     // Formato de salida: 1080x1920 si no se pide otro.
     const OUT_W = even(num(o.size && o.size.w, 240, 3840, 1080)), OUT_H = even(num(o.size && o.size.h, 240, 3840, 1920));
     const { corner: CORNER, topCamH: TOP_CAM_H } = geometry(OUT_W, OUT_H);
+    // Calidad: 30 o 60 fps; bitrate automático (según tamaño y fps) o el elegido.
+    const FPS = Number(o.fps) === 60 ? 60 : 30;
+    const mbps = num(o.mbps, 0, 40, 0);
+    const autoMax = Math.round(Math.min(30, Math.max(6, 12 * (OUT_W * OUT_H * (FPS === 60 ? 1.5 : 1)) / (1080 * 1920))));
+    const rate = mbps ? ['-b:v', `${mbps}M`, '-maxrate', `${Math.round(mbps * 1.3)}M`, '-bufsize', `${mbps * 2}M`]
+      : ['-crf', '20', '-maxrate', `${autoMax}M`, '-bufsize', `${autoMax * 2}M`];
 
     const starts = [sc.start];
     if (cam && !meme) starts.push(cam.start);
@@ -178,17 +184,17 @@ module.exports = function createClip(ctx) {
     const crop = `crop=w=iw*${c.w.toFixed(5)}:h=ih*${c.h.toFixed(5)}:x=iw*${c.x.toFixed(5)}:y=ih*${c.y.toFixed(5)}`;
     let fg;
     if (!cam) {
-      fg = `[${si}:v]fps=30,${crop},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,format=yuv420p[v]`;
+      fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,format=yuv420p[v]`;
     } else if (layout === 'arriba') {
       const sh = OUT_H - TOP_CAM_H;
-      fg = `[${si}:v]fps=30,${crop},scale=${OUT_W}:${sh}:flags=lanczos,setsar=1[scr];` +
-        `[${ci}:v]fps=30,scale=${OUT_W}:${TOP_CAM_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${TOP_CAM_H},setsar=1[cam];` +
+      fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${sh}:flags=lanczos,setsar=1[scr];` +
+        `[${ci}:v]fps=${FPS},scale=${OUT_W}:${TOP_CAM_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${TOP_CAM_H},setsar=1[cam];` +
         `[cam][scr]vstack=inputs=2,format=yuv420p[v]`;
     } else {
       const x = corner[1] === 'i' ? CORNER.margin : OUT_W - CORNER.margin - CORNER.w;
       const y = corner[0] === 'a' ? CORNER.top : OUT_H - CORNER.bottom - CORNER.h;
-      fg = `[${si}:v]fps=30,${crop},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1[scr];` +
-        `[${ci}:v]fps=30,scale=${CORNER.w}:${CORNER.h}:force_original_aspect_ratio=increase,crop=${CORNER.w}:${CORNER.h},setsar=1,format=yuva420p[c0];` +
+      fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1[scr];` +
+        `[${ci}:v]fps=${FPS},scale=${CORNER.w}:${CORNER.h}:force_original_aspect_ratio=increase,crop=${CORNER.w}:${CORNER.h},setsar=1,format=yuva420p[c0];` +
         `[${mi}:v]format=gray[m];[c0][m]alphamerge=shortest=1[cam];` +
         `[scr][cam]overlay=${x}:${y}:eof_action=repeat,format=yuv420p[v]`;
     }
@@ -201,7 +207,7 @@ module.exports = function createClip(ctx) {
     const id = Date.now();
     const out = path.join(CLIP_DIR, `toma-${id}.mp4`);
     await runFfmpeg([...args, '-t', total.toFixed(3), '-filter_complex', fg, '-map', '[v]', '-map', '[a]',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '60',
+      '-c:v', 'libx264', '-preset', 'veryfast', ...rate, '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2),
       '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-shortest', '-movflags', '+faststart', out],
     (p) => { clip.progress = p; clip.message = `Montando el clip… ${Math.round(p * 100)} %`; }, total);
     const duration = await mediaDuration(out);

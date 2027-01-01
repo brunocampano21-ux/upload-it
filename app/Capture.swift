@@ -290,7 +290,8 @@ final class CaptureController: NSObject {
             i.target = self
             i.representedObject = f.id
             i.state = Prefs.format == f.id ? .on : .off
-            i.attributedTitle = twoLines("\(f.name)   \(f.w) × \(f.h)", f.info)
+            let s = Prefs.scaled(f.w, f.h)
+            i.attributedTitle = twoLines("\(f.name)   \(s.w) × \(s.h)", f.info)
         }
         m.addItem(.separator())
         let c = m.addItem(withTitle: "Personalizado…", action: #selector(customFormat), keyEquivalent: "")
@@ -437,6 +438,15 @@ final class CaptureController: NSObject {
         item(sound, "Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
         item(sound, "Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
         item(m, "Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown, icon: "timer")
+        let quality = submenu("Calidad: \(Prefs.res)p · \(Prefs.fps) fps", icon: "slider.horizontal.3")
+        func group(_ title: String, _ key: String, _ options: [(Int, String)], _ current: Int) {
+            if !quality.items.isEmpty { quality.addItem(.separator()) }
+            quality.addItem(withTitle: title, action: nil, keyEquivalent: "").isEnabled = false
+            for o in options { item(quality, o.1, #selector(pickQuality(_:)), o.0 == current, "\(key):\(o.0)") }
+        }
+        group("Resolución", "res", Prefs.resolutions, Prefs.res)
+        group("Fotogramas", "fps", Prefs.frameRates, Prefs.fps)
+        group("Bitrate", "mbps", Prefs.bitrates, Prefs.mbps)
 
         m.addItem(.separator())
         item(m, "Panel de publicación", #selector(openPanel), icon: "square.and.arrow.up")
@@ -488,6 +498,12 @@ final class CaptureController: NSObject {
 
     @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
     @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
+    @objc private func pickQuality(_ i: NSMenuItem) {
+        let parts = (i.representedObject as? String ?? "").split(separator: ":")
+        guard parts.count == 2, let value = Int(parts[1]) else { return }
+        Prefs.d.set(value, forKey: String(parts[0]))
+        overlays.forEach { $0.view.needsDisplay = true }   // el tamaño bajo el recuadro
+    }
     @objc private func toggleCountdown() { Prefs.d.set(!Prefs.countdown, forKey: "countdown") }
     @objc private func openPanel() { closeTool(); AppDelegate.shared?.showPanel(path: "clip") }
     @objc private func openSettings() { closeTool(); AppDelegate.shared?.showSettings() }
@@ -534,7 +550,8 @@ final class CaptureController: NSObject {
         let camOn = overlayOn && memeUsed.isEmpty
         do {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
-            try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID)
+            try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
+                                     fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h))
         } catch {
             frame.hide()
             _ = await recorder.stop()
@@ -631,7 +648,7 @@ final class CaptureController: NSObject {
             }
             let out = Prefs.outSize
             try await Server.post("api/clip/render", ["crop": ["x": 0, "y": 0, "w": 1, "h": 1], "layout": layout,
-                                                      "size": ["w": out.w, "h": out.h],
+                                                      "size": ["w": out.w, "h": out.h], "fps": Prefs.fps, "mbps": Prefs.mbps,
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
             AppDelegate.shared?.showPanel(path: "clip")
