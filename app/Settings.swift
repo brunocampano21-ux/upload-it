@@ -44,7 +44,19 @@ enum Prefs {
     // MARK: tamaño del vídeo
 
     struct Format { let id: String; let label: String; let name: String; let w: Int; let h: Int; let info: String }
-    static let formats: [Format] = [
+    /// La pantalla que usa «Pantalla entera».
+    static var fullDisplay: CGDirectDisplayID {
+        get { let v = d.integer(forKey: "fullDisplay"); return v > 0 ? CGDirectDisplayID(v) : CGMainDisplayID() }
+        set { d.set(Int(newValue), forKey: "fullDisplay") }
+    }
+    /// 1920 de ancho con la misma forma que la pantalla, para que no se recorte nada.
+    private static var screenSize: (w: Int, h: Int) {
+        let b = CGDisplayBounds(fullDisplay)
+        guard b.width > 0, b.height > 0 else { return (1920, 1200) }
+        let h = Int((1920 * b.height / b.width / 2).rounded()) * 2
+        return (1920, min(3840, max(240, h)))
+    }
+    static var formats: [Format] { [
         Format(id: "9x16", label: "9:16", name: "Vertical 9:16", w: 1080, h: 1920,
                info: "TikTok, Reels de Instagram, YouTube Shorts e historias. Ocupa toda la pantalla del móvil."),
         Format(id: "4x5", label: "4:5", name: "Vertical 4:5", w: 1080, h: 1350,
@@ -53,7 +65,9 @@ enum Prefs {
                info: "Feed de Instagram, X o LinkedIn. Se ve igual en móvil y ordenador."),
         Format(id: "16x9", label: "16:9", name: "Horizontal 16:9", w: 1920, h: 1080,
                info: "Vídeo normal de YouTube, X o una web. En el móvil se ve con bandas."),
-    ]
+        Format(id: "screen", label: "Pantalla", name: "Pantalla entera", w: screenSize.w, h: screenSize.h,
+               info: "Toda tu pantalla sin recortar nada. En YouTube puede verse con una franja fina a los lados."),
+    ] }
     static var format: String { get { d.string(forKey: "format") ?? "9x16" } set { d.set(newValue, forKey: "format") } }
     static var preview: Bool { get { d.bool(forKey: "preview") } set { d.set(newValue, forKey: "preview") } }
     static var customW: Int { get { even(d.integer(forKey: "customW"), 1080) } set { d.set(newValue, forKey: "customW") } }

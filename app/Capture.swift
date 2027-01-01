@@ -324,7 +324,17 @@ final class CaptureController: NSObject {
 
     @objc private func pickFormat(_ i: NSMenuItem) {
         Prefs.format = i.representedObject as? String ?? "9x16"
+        let wide = Prefs.format == "16x9" || Prefs.format == "screen"
+        let target = overlays.first { $0.view.selection != nil } ?? overlays.first
+        if Prefs.format == "screen", let t = target { Prefs.fullDisplay = t.view.displayID }
+        // En horizontal, una cámara arriba dejaría la pantalla en una franja: pasa a una esquina.
+        if wide && layout == "arriba" {
+            layout = "esquina"
+            Prefs.layout = layout
+            refreshLayoutButtons()
+        }
         formatChanged()
+        if wide, let t = target { fill(t.view) }
     }
 
     @objc private func customFormat() {
@@ -357,6 +367,15 @@ final class CaptureController: NSObject {
         Prefs.customH = H / 2 * 2
         Prefs.format = "custom"
         formatChanged()
+    }
+
+    /// El recuadro más grande que cabe en la pantalla con el formato elegido.
+    private func fill(_ view: SelectionView) {
+        let b = view.bounds
+        var w = b.width, h = w / view.aspect
+        if h > b.height { h = b.height; w = h * view.aspect }
+        view.selection = NSRect(x: (b.width - w) / 2, y: (b.height - h) / 2, width: w, height: h)
+        placeToolbar()
     }
 
     private func formatChanged() {
