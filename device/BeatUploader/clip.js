@@ -223,9 +223,10 @@ module.exports = function createClip(ctx) {
   function saveCopy(caption) {
     const take = clip.final;
     if (take.savedFile && fs.existsSync(take.savedFile)) return take.savedFile;
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    // Nombre limpio: TikTok lo pone como descripción si no pegas el texto.
     const name = safeName((caption || '').split('\n')[0] || beatName() || 'clip');
-    const f = path.join(OUT_DIR, `${name} vertical ${stamp} toma ${take.n}.mp4`);
+    let f = path.join(OUT_DIR, `${name}.mp4`);
+    for (let i = 2; fs.existsSync(f); i++) f = path.join(OUT_DIR, `${name} ${i}.mp4`);
     fs.copyFileSync(take.path, f);
     take.savedFile = f;
     saveTakes();
