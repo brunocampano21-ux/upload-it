@@ -543,7 +543,7 @@ if (q.get('error')) setTimeout(() => toast(q.get('error')), 300);
 if (q.get('conectado')) setTimeout(() => toast('Canal conectado'), 300);
 if (q.toString()) history.replaceState(null, '', '/');
 poll(true);
-setInterval(poll, 800);
+setInterval(() => { if (!(window.webkit && window.webkit.messageHandlers && document.hidden)) poll(); }, 800);
 </script>
 <script>
 // Botón «Nuevo clip»: solo dentro de la app.

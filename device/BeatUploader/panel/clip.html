@@ -434,8 +434,10 @@ async function pickZone() {
 /* ---------- Vista previa 9:16 ---------- */
 let pv = null;
 function drawPreview() {
+  const cv = $('#pv');
+  // Sin lienzo a la vista no hace falta despertar 60 veces por segundo.
+  if (!cv || document.hidden) { setTimeout(() => requestAnimationFrame(drawPreview), 500); return; }
   requestAnimationFrame(drawPreview);
-  const cv = $('#pv'); if (!cv || document.hidden) return;
   const k = cv.width / OUT.w, g = cv.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
   const L = S.layout, withCam = cam && S.camOn && L !== 'pantalla' && camV.videoWidth;
@@ -917,7 +919,16 @@ async function poll(force) {
 }
 window.addEventListener('resize', placeSel);
 renderStage(); renderSide(); startCam(); requestAnimationFrame(drawPreview);
-poll(true); setInterval(poll, 700);
+// Gastar poco: si la app no se ve no se consulta nada, y al irte a otra ventana se para el vídeo.
+poll(true); setInterval(() => { if (!(window.NATIVE && document.hidden)) poll(); }, 700);
+let paused = [];
+const rest = () => { document.querySelectorAll('video.main').forEach((v) => { if (!v.paused) { v.pause(); paused.push(v); } }); };
+const wake = () => { if (document.hidden) return; paused.forEach((v) => v.isConnected && v.play().catch(() => {})); paused = []; };
+if (window.NATIVE) {
+  window.addEventListener('blur', rest);
+  window.addEventListener('focus', wake);
+  document.addEventListener('visibilitychange', () => (document.hidden ? rest() : (wake(), poll())));
+}
 </script>
 <script>
 /* ---------- App nativa de Mac (Upload-it.app) ----------
