@@ -106,14 +106,15 @@ final class CaptureController: NSObject {
         cameraWanted = camOn
         do {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
-            // Con meme se monta al final; si no, pantalla y cámara salen juntas mientras grabas.
+            // Pantalla y cámara (o meme) salen juntas mientras grabas. Si el meme no se puede leer, se monta al final.
             var live: LiveMix.Plan?
-            if Prefs.liveMix && memeUsed.isEmpty {
+            let meme = Prefs.liveMix && !memeUsed.isEmpty ? await MemeSource(url: URL(fileURLWithPath: memeUsed)) : nil
+            if Prefs.liveMix && (memeUsed.isEmpty || meme != nil) {
                 let out = Prefs.outSize, fps = Prefs.fps
                 let auto = min(30, max(6, 12 * Double(out.w * out.h) * (fps == 60 ? 1.5 : 1) / (1080 * 1920)))
                 let mbps = Prefs.mbps > 0 ? Double(Prefs.mbps) : auto
                 live = LiveMix.Plan(width: out.w, height: out.h, fps: fps, bitrate: Int(mbps * 1_000_000),
-                                    layout: layout, corner: Prefs.corner, camera: camOn)
+                                    layout: layout, corner: Prefs.corner, camera: overlayOn, meme: meme)
             }
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
                                      fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h), live: live)
@@ -237,7 +238,7 @@ final class CaptureController: NSObject {
             if let mic = r["mic"] as? [String: Any] {
                 try await Server.post("api/clip/local", ["kind": "mic", "path": mic["path"] ?? "", "start": mic["start"] ?? 0])
             }
-            if !memeUsed.isEmpty {
+            if !memeUsed.isEmpty && video == nil {
                 // Se pasa una copia temporal, como la pantalla y la cámara.
                 let src = URL(fileURLWithPath: memeUsed)
                 let copy = FileManager.default.temporaryDirectory

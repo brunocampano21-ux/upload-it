@@ -9,7 +9,8 @@ final class LiveMix {
     struct Plan {
         let width: Int, height: Int, fps: Int, bitrate: Int
         let layout: String, corner: String
-        let camera: Bool
+        let camera: Bool            // hay algo en el hueco de la cámara (tú o un meme)
+        var meme: MemeSource?
     }
 
     let plan: Plan
@@ -26,6 +27,7 @@ final class LiveMix {
     private var timer: DispatchSourceTimer?
     private var waiting = 0
     private var lastTime = CMTime.invalid
+    private var startTime = CMTime.invalid
 
     // Mismas medidas que la vista previa y el montaje (clip.js).
     private let screenRect: CGRect
@@ -97,8 +99,7 @@ final class LiveMix {
         timer = t
     }
 
-    private func fill(_ buffer: CVPixelBuffer, _ rect: CGRect) -> CIImage {
-        let image = CIImage(cvPixelBuffer: buffer)
+    private func fill(_ image: CIImage, _ rect: CGRect) -> CIImage {
         let e = image.extent
         let k = max(rect.width / e.width, rect.height / e.height)
         let scaled = image.transformed(by: CGAffineTransform(scaleX: k, y: k))
@@ -108,7 +109,7 @@ final class LiveMix {
 
     private func frame() {
         guard let screen else { return }
-        if plan.camera && camera == nil && startedAt == 0 {
+        if plan.camera && plan.meme == nil && camera == nil && startedAt == 0 {
             waiting += 1
             if waiting < plan.fps * 3 { return }        // la cámara tarda un poco en arrancar
         }
@@ -118,9 +119,18 @@ final class LiveMix {
         guard let out else { return }
 
         let full = CGRect(x: 0, y: 0, width: plan.width, height: plan.height)
-        var image = fill(screen, screenRect).composited(over: CIImage(color: CIColor.black).cropped(to: full))
-        if plan.camera, let camera {
-            let cam = fill(camera, cameraRect)
+        var image = fill(CIImage(cvPixelBuffer: screen), screenRect).composited(over: CIImage(color: CIColor.black).cropped(to: full))
+        let now = CMClockGetTime(CMClockGetHostTimeClock())
+        var overlay: CIImage?
+        if let meme = plan.meme {
+            let elapsed = startTime.isValid ? CMTimeGetSeconds(CMTimeSubtract(now, startTime)) : 0
+            overlay = meme.image(at: elapsed)
+        } else if let camera {
+            overlay = CIImage(cvPixelBuffer: camera)
+        }
+        if plan.camera, let overlay {
+            // El fondo negro es para los PNG con transparencia.
+            let cam = fill(overlay, cameraRect).composited(over: CIImage(color: CIColor.black).cropped(to: cameraRect))
             if let mask {
                 image = cam.applyingFilter("CIBlendWithAlphaMask", parameters: [
                     kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: mask,
@@ -131,11 +141,11 @@ final class LiveMix {
         }
         context.render(image, to: out, bounds: full, colorSpace: nil)
 
-        let now = CMClockGetTime(CMClockGetHostTimeClock())
         if startedAt == 0 {
             writer.startSession(atSourceTime: now)
+            startTime = now
             startedAt = Recorder.now()
-            cameraMissing = plan.camera && camera == nil
+            cameraMissing = plan.camera && plan.meme == nil && camera == nil
         }
         if adaptor.append(out, withPresentationTime: now) { lastTime = now }
     }
