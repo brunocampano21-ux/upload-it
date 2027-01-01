@@ -66,7 +66,7 @@ enum Prefs {
     /// Proporción ancho/alto de la zona: con «Cámara arriba» la pantalla ocupa el 60 % de abajo.
     static func aspect(for layout: String) -> Double {
         let (w, h) = outSize
-        let screenH = layout == "arriba" ? h - max(2, Int((Double(h) * 0.4 / 2).rounded()) * 2) : h
+        let screenH = layout == "arriba" && camOn ? h - max(2, Int((Double(h) * 0.4 / 2).rounded()) * 2) : h
         return Double(w) / Double(screenH)
     }
 

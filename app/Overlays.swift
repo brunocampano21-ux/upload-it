@@ -53,6 +53,38 @@ final class SelectionView: NSView {
     }
 
     /// Ajusta el recuadro a una proporción nueva manteniendo su centro y su altura.
+    /// Al cambiar de modo de cámara: mismo ancho y mismo borde de abajo, solo cambia el alto.
+    func refitKeepingWidth() {
+        guard let s = selection else { return }
+        var w = s.width, h = w / aspect
+        if h > bounds.height { h = bounds.height; w = h * aspect }
+        let x = min(max(0, s.midX - w / 2), bounds.width - w)
+        let y = min(max(0, s.minY), bounds.height - h)
+        selection = NSRect(x: x, y: y, width: w, height: h)
+    }
+
+    /// Hueco que ocupará la cámara encima de la zona (solo en «cámara arriba»).
+    private func cameraSlot(of s: NSRect) -> NSRect? {
+        let out = Prefs.outSize
+        let extra = s.width * CGFloat(out.h) / CGFloat(out.w) - s.height
+        return extra > 4 ? NSRect(x: s.minX, y: s.maxY, width: s.width, height: extra) : nil
+    }
+
+    private func drawCameraSlot(_ r: NSRect) {
+        NSColor(calibratedWhite: 1, alpha: 0.10).setFill()
+        r.fill(using: .sourceOver)
+        let path = NSBezierPath(rect: r.insetBy(dx: 0.5, dy: 0.5))
+        path.setLineDash([3, 5], count: 2, phase: 0)
+        NSColor(white: 1, alpha: 0.55).setStroke()
+        path.stroke()
+        let text = "Aquí va la cámara" as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                                                    .foregroundColor: NSColor(white: 1, alpha: 0.9)]
+        let sz = text.size(withAttributes: attrs)
+        let visible = r.intersection(bounds)
+        text.draw(at: NSPoint(x: visible.midX - sz.width / 2, y: visible.midY - sz.height / 2), withAttributes: attrs)
+    }
+
     func refit() {
         guard let s = selection else { return }
         var h = (s.width * s.height / aspect).squareRoot(), w = h * aspect
@@ -74,6 +106,7 @@ final class SelectionView: NSView {
         NSColor(calibratedWhite: 1, alpha: 0.004).setFill()
         s.fill()
         drawSize(of: s)
+        if let slot = cameraSlot(of: s) { drawCameraSlot(slot) }
         let edge = NSBezierPath(rect: s.insetBy(dx: -0.5, dy: -0.5))
         edge.lineWidth = 1
         edge.setLineDash([5, 4], count: 2, phase: 0)
@@ -118,7 +151,7 @@ final class SelectionView: NSView {
         window?.makeKey()
         if let s = selection, let corner = corners(of: s).first(where: { hypot($0.x - p.x, $0.y - p.y) < 14 }) {
             drag = .resize(anchor: NSPoint(x: corner.x == s.minX ? s.maxX : s.minX, y: corner.y == s.minY ? s.maxY : s.minY))
-        } else if let s = selection, s.contains(p) {
+        } else if let s = selection, s.contains(p) || (cameraSlot(of: s)?.contains(p) ?? false) {
             drag = .move(NSPoint(x: p.x - s.minX, y: p.y - s.minY))
             NSCursor.closedHand.set()
         } else {

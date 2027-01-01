@@ -91,7 +91,8 @@ final class CaptureController: NSObject {
                 t.view.selection = NSRect(x: z.minX * b.width, y: (1 - z.minY - z.height) * b.height, width: z.width * b.width, height: z.height * b.height)
                 t.view.refit()
             } else {
-                let h = b.height * 0.72, w = h * aspect
+                let out = Prefs.outSize
+                let w = min(b.width * 0.9, b.height * 0.72 * CGFloat(out.w) / CGFloat(out.h)), h = w / aspect
                 t.view.selection = NSRect(x: (b.width - w) / 2, y: (b.height - h) / 2, width: w, height: h)
             }
         }
@@ -269,7 +270,7 @@ final class CaptureController: NSObject {
         layout = id
         Prefs.layout = id
         refreshLayoutButtons()
-        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: id)); o.view.refit() }
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: id)); o.view.refitKeepingWidth() }
     }
 
     // MARK: tamaño del vídeo
@@ -409,6 +410,7 @@ final class CaptureController: NSObject {
         let id = i.representedObject as? String ?? ""
         Prefs.camOn = !id.isEmpty
         if !id.isEmpty { Prefs.camID = id }
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refitKeepingWidth() }
     }
     @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
     @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
