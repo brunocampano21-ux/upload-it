@@ -208,6 +208,18 @@ module.exports = function createClip(ctx) {
   }
   function reveal(f) { if (process.platform === 'darwin') exec(`open -R "${f.replace(/"/g, '\\"')}"`); }
 
+  // TikTok: abre su página de subida, deja el texto copiado y señala el vídeo para arrastrarlo.
+  const TIKTOK_UPLOAD = 'https://www.tiktok.com/tiktokstudio/upload';
+  function toTikTok(file, caption) {
+    if (process.platform !== 'darwin') return;
+    const copy = spawn('pbcopy', [], { env: Object.assign({}, process.env, { LANG: 'es_ES.UTF-8' }) });
+    copy.on('error', (e) => log('pbcopy:', e.message));
+    copy.stdin.on('error', () => {});
+    copy.stdin.end(String(caption || ''));
+    exec(`open "${TIKTOK_UPLOAD}"`);
+    setTimeout(() => reveal(file), 1500);   // Finder queda delante, con el vídeo seleccionado
+  }
+
   async function toShorts(file, o, t) {
     const first = (o.caption || '').split('\n')[0].trim() || beatName() || 'Nuevo beat';
     const title = (first.length > 90 ? first.slice(0, 90) : first) + (/#shorts/i.test(first) ? '' : ' #Shorts');
@@ -278,7 +290,7 @@ module.exports = function createClip(ctx) {
       t.stage = 'running'; t.message = 'Preparando…';
       try {
         if (k === 'guardar') { reveal(file); t.message = 'Guardado en Música › Upload-it'; }
-        if (k === 'tiktok') { reveal(file); t.message = 'Listo en Finder: pásalo al iPhone por AirDrop y súbelo en TikTok'; }
+        if (k === 'tiktok') { toTikTok(file, o.caption); t.message = 'Arrastra el vídeo a TikTok, pega el texto con ⌘V y publica'; }
         if (k === 'shorts') { status('Subiendo el Short…'); await toShorts(file, o, t); }
         if (k === 'instagram') { status('Subiendo el Reel…'); await toInstagram(file, o, t); }
         t.stage = 'done'; t.progress = 1;
@@ -288,7 +300,7 @@ module.exports = function createClip(ctx) {
     }
     clip.publish.running = false;
     const errors = Object.values(clip.publish.targets).filter((t) => t.stage === 'error').length;
-    status(errors ? 'Clip: algo falló, mira el panel' : 'Clip publicado');
+    status(errors ? 'Clip: algo falló, mira el panel' : targets.includes('tiktok') ? 'Clip listo: termina en TikTok' : 'Clip publicado');
   }
 
   // ---------- Instagram ----------

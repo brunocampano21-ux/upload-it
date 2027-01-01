@@ -73,8 +73,8 @@ Notas:
   · Puedes usar el iPhone como cámara: aparece en la lista si está cerca del Mac.
   · YouTube Shorts usa la misma conexión que el vídeo largo (privado hasta que
     Google verifique tu app, igual que antes).
-  · TikTok no deja publicar desde apps sin revisión: el clip se guarda y se abre
-    en Finder para que lo pases al iPhone por AirDrop y lo subas desde TikTok.
+  · TikTok: abre la página de subida de TikTok con el texto copiado y el vídeo
+    señalado en Finder: arrástralo a la página, pega con Cmd+V y publica.
 
 
 CONECTAR INSTAGRAM (una sola vez, unos 15 minutos)

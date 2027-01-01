@@ -536,7 +536,7 @@ function setupHTML() {
 const DEST = {
   instagram: { t: 'Instagram Reel', s: () => (srv.instagram && srv.instagram.connected ? '@' + (srv.instagram.username || 'conectado') : null) },
   shorts: { t: 'YouTube Shorts', s: () => (srv.youtube ? 'Tu canal' : null) },
-  tiktok: { t: 'TikTok', s: () => 'Guarda y pásalo por AirDrop' },
+  tiktok: { t: 'TikTok', s: () => 'Abre la subida de TikTok con el texto copiado' },
   guardar: { t: 'Guardar en el Mac', s: () => 'Música › Upload-it' },
 };
 const usable = (k) => (k === 'instagram' ? !!(srv.instagram && srv.instagram.connected) : k === 'shorts' ? !!srv.youtube : true);
