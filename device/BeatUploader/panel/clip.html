@@ -79,7 +79,7 @@
   .vtabs button{border:0;background:none;border-radius:15px;padding:6px 14px;font-size:12px;font-weight:500;color:var(--muted)}
   .vtabs button.on{background:var(--hover);color:var(--text)}
   .phone{display:contents}
-  .mock .phone{display:block;position:relative;height:min(560px,calc(100vh - 330px));min-height:400px;aspect-ratio:9/19;background:#000;border:1px solid var(--line);border-radius:30px;overflow:hidden;color:#fff;container-type:size}
+  .mock .phone{display:block;position:relative;height:min(560px,calc(100vh - 330px));min-height:400px;aspect-ratio:1170/2532;background:#000;border:1px solid var(--line);border-radius:30px;overflow:hidden;color:#fff;container-type:size}
   .mock video.main{position:absolute;left:0;top:6%;width:100%;height:85%;object-fit:contain;border-radius:0;box-shadow:none;cursor:pointer}
   .mock.tall video.main{object-fit:cover}
   .ui{display:none;position:absolute;inset:0;pointer-events:none;font-size:3.6cqw;line-height:1.35;text-shadow:0 1px 3px rgba(0,0,0,.7)}
@@ -92,6 +92,31 @@
   .ui .cap{position:absolute;left:4cqw;right:18cqw;bottom:11%}
   .ui .cap b{display:block;margin-bottom:1cqw}
   .ui .cap p{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+  /* Reels y Shorts: medidas sacadas de capturas reales del móvil. */
+  .mock.reels.tall video.main{top:0;height:100%}
+  .px{position:absolute;display:flex;align-items:center;white-space:nowrap}
+  .px svg{width:100%;height:100%;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+  .px .pfill{fill:#fff;stroke:none}
+  .prail{width:14cqw;right:1cqw;flex-direction:column;gap:1.2cqw;font-size:3cqw;font-weight:600}
+  .prail svg{width:6.8cqw;height:6.8cqw}
+  .pstatus{left:11cqw;right:7cqw;top:4.6cqw;justify-content:space-between;font-weight:700;font-size:4.4cqw}
+  .pstatus i{width:6.4cqw;height:3cqw;border:1px solid rgba(255,255,255,.6);border-radius:1cqw;background:linear-gradient(90deg,#fff 70%,transparent 70%)}
+  .ptabs{height:12.6cqw;left:13cqw;right:13cqw;bottom:7cqw;border-radius:7cqw;background:rgba(30,32,36,.72);justify-content:space-around;text-shadow:none}
+  .ptabs span{display:flex;align-items:center;justify-content:center;width:13cqw;height:10.6cqw;border-radius:6cqw}
+  .ptabs span.pcur{background:rgba(255,255,255,.18)}
+  .ptabs svg{width:6cqw;height:6cqw}
+  .ptabs .pme{width:6cqw;height:6cqw;border-radius:50%;background:#e8de45 center/cover;padding:0}
+  .pbar{left:4cqw;right:4cqw;height:.6cqw;background:rgba(255,255,255,.35)}
+  .pbar::after{content:'';width:7%;height:100%;background:#fff}
+  .pwho{left:4cqw;gap:2.4cqw;font-weight:700;font-size:3.7cqw}
+  .pwho .pic{width:9cqw;height:9cqw}
+  .pwho em{font-style:normal;font-size:3.4cqw;font-weight:600;padding:1.1cqw 2.4cqw;border:1px solid rgba(255,255,255,.4);border-radius:1.8cqw;margin-left:1cqw}
+  .pline{left:4cqw;right:17cqw;font-size:3.6cqw;display:block;overflow:hidden;text-overflow:ellipsis}
+  .shorts .ptabs{left:6cqw;right:6cqw;bottom:3cqw;height:15cqw;border-radius:8cqw;background:rgba(12,12,12,.85)}
+  .shorts .ptabs span{width:19cqw;height:12.4cqw}
+  .shorts .pwho em{background:#fff;color:#000;border:0;border-radius:5cqw;padding:2cqw 3.2cqw;text-shadow:none}
+  .shorts .pbar{left:0;right:0}
+  .ptabs span.pme,.shorts .ptabs span.pme{width:6.5cqw;height:6.5cqw;border-radius:50%}
   .ui .cap small{display:block;opacity:.8;margin-top:1.5cqw;font-size:3.2cqw}
   .ui .nav{position:absolute;left:0;right:0;bottom:0;height:9%;background:#000;display:flex;justify-content:space-around;align-items:center;font-size:3cqw;opacity:.9}
   .ui .top i{position:absolute;font-style:normal;font-size:3.4cqw;top:0}
@@ -597,16 +622,42 @@ function appUI(app, user) {
     <div class="rail"><div class="av" ${pic}></div>${act('like', 'Me gusta')}${act('talk', 'Comentar')}${act('mark', 'Guardar')}${act('share', 'Compartir')}<div class="disc"></div></div>
     <div class="cap"><b>${u}</b><p>${text}</p><small>Sonido original · ${u}</small></div>
     ${navbar(['Inicio', 'Amigos', '+', 'Mensajes', 'Perfil'])}`;
-  if (app === 'reels') return `
-    <div class="top"><i class="l" style="font-size:5cqw;font-weight:700">Reels</i></div>
-    <div class="rail">${act('like', 'Me gusta')}${act('talk', 'Comentar')}${act('send', 'Enviar')}${act('mark', '')}<div class="sq" ${pic}></div></div>
-    <div class="cap"><div class="who2"><span class="pic" ${pic}></span><b>${u}</b><em class="follow">Seguir</em></div><p>${text}</p><small>Audio original</small></div>
-    ${navbar(['Inicio', 'Buscar', 'Crear', 'Reels', 'Perfil'])}`;
-  return `
-    <div class="top"><i class="l" style="font-size:5cqw;font-weight:700">Shorts</i><i class="r">${ICON.search}</i></div>
-    <div class="rail">${act('up', 'Me gusta')}${act('down', 'No')}${act('talk', 'Comentar')}${act('share', 'Compartir')}${act('remix', 'Remix')}<div class="sq" ${pic}></div></div>
-    <div class="cap"><div class="who2"><span class="pic" ${pic}></span><b>@${u}</b><em class="follow">Suscribirse</em></div><p>${esc((S.caption || 'Tu título saldrá aquí').split('\n')[0])}</p></div>
-    ${navbar(['Inicio', 'Shorts', '+', 'Suscripciones', 'Tú'])}`;
+  const at = (css, inner, cls = '') => `<div class="px ${cls}" style="${css}">${inner}</div>`;
+  const line = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  const bottom = (y) => `bottom:${y}cqw`;
+  const status = at('', `<span>${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span><i></i>`, 'pstatus');
+  const item = (y, icon, label) => at(bottom(y), `${line(icon)}<span>${label}</span>`, 'prail');
+  const tab = (icon, sel) => `<span class="${sel ? 'pcur' : ''}">${line(icon)}</span>`;
+  const me = `<span><span class="pme" ${pic}></span></span>`;
+  const HEART = '<path d="M12 20.5C7 17 3 13.4 3 9a4.8 4.8 0 0 1 9-2.4A4.8 4.8 0 0 1 21 9c0 4.4-4 8-9 11.500z"/>';
+  const MARK = '<path d="M6 4h12v16.500l-6-5-6 5z"/>';
+  const HOME = '<path d="M4 11l8-7 8 7v9h-5.500v-5h-5v5H4z"/>';
+  const PLANE = '<path d="M3 5h18l-8.500 15-2.500-7zM10 13l5-3.500"/>';
+  if (app === 'reels') return `${status}
+    ${item(112, HEART, '0')}
+    ${item(95, '<path d="M12 3.500a8.500 8.500 0 1 0-4.300 15.800L20.500 20.500l-1.300-4.200A8.500 8.500 0 0 0 12 3.500z"/>', '0')}
+    ${item(78, '<path d="M5 12V8a2 2 0 0 1 2-2h11M15 3l3 3-3 3M19 12v4a2 2 0 0 1-2 2H6M9 21l-3-3 3-3"/>', '0')}
+    ${item(61, PLANE, '0')}
+    ${at(bottom(44), `${line(MARK)}<span>0</span>`, 'prail')}
+    ${at(bottom(34), line('<path d="M5 9h14M5 15h9"/>'), 'prail')}
+    ${at(bottom(38), `<span class="pic" ${pic}></span><span>${u}</span><em>Seguir</em>`, 'pwho')}
+    ${at(bottom(31.5), text.split('\n')[0], 'pline')}
+    ${at(bottom(25), '', 'pbar')}
+    ${at('', tab(HOME) + tab('<rect x="4" y="4" width="16" height="16" rx="5"/><path class="pfill" d="M10 8.500l6 3.500-6 3.500z"/>', 1) + tab(PLANE) + tab('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>') + me, 'ptabs')}`;
+  return `${status}
+    ${at('top:15.500cqw;right:24.500cqw;width:6cqw;height:6cqw', line('<path d="M3 4h13v10H8l-5 4zM19 9h2v11l-4-3h-6"/>'))}
+    ${at('top:15.500cqw;right:13cqw;width:6cqw;height:6cqw', line('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'))}
+    ${at('top:15.500cqw;right:4.500cqw;width:6cqw;height:6cqw', line('<path class="pfill" d="M3 10.500h3v3H3zM10.500 10.500h3v3h-3zM18 10.500h3v3h-3z"/>'))}
+    ${item(96, HEART, '0')}
+    ${item(81, '<path d="M13 5l8 6.500-8 6.500v-4c-5 0-8 1.500-10 5 0-6 3.500-10 10-10.500z"/>', 'Compartir')}
+    ${item(65.5, MARK, '0')}
+    ${item(50, '<path d="M4 4h16v13h-6l-3 3.500V17H4zM8 9h8M8 12.500h5"/>', '0')}
+    ${item(35, '<path d="M4 10a8 8 0 0 1 14-3.500M19 3v4h-4M20 14a8 8 0 0 1-14 3.500M5 21v-4h4M12 9v6M9 12h6"/>', '0')}
+    ${at('right:4cqw;bottom:25cqw', `<div class="sq" ${pic}></div>`)}
+    ${at(bottom(33), `<span class="pic" ${pic}></span><span>@${u.replace(/\s+/g, '')}</span><em>Suscribirse</em>`, 'pwho')}
+    ${at(bottom(25.5), esc((S.caption || 'Tu título saldrá aquí').split('\n')[0]), 'pline')}
+    ${at(bottom(21.5), '', 'pbar')}
+    ${at('', tab(HOME) + tab('<path d="M16.500 3.500a4 4 0 0 1 1.500 7.500 4 4 0 0 1-3 7l-5.500 3a4 4 0 0 1-3.500-7.500 4 4 0 0 1 2.500-7z"/><path class="pfill" d="M10 9l5 3-5 3z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
 }
 function applyView() {
   const rv = $('#rv'), v = $('#final'); if (!rv || !v) return;
