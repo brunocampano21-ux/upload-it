@@ -21,6 +21,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
 
     private var mic: MicCapture?
 
+    /// Para enseñar la cámara mientras se graba.
+    var cameraSession: AVCaptureSession? { session }
+
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
     static func cameras() -> [[String: Any]] {

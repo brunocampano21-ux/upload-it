@@ -29,6 +29,7 @@ final class PreviewController {
     private var generation = 0
     private var retryAfter = Date.distantPast
     private var zone: (() -> Zone?)?
+    private var big = false             // ampliada con un clic
     private let queue = DispatchQueue(label: "uploadit.preview.camera")
 
     var window: NSWindow? { panel }
@@ -51,14 +52,19 @@ final class PreviewController {
         stopStream()
         panel?.orderOut(nil)
         panel = nil
+        big = false
     }
 
     private func build() {
         let p = FloatingPanel(size: NSSize(width: 236, height: 420))
-        p.isMovableByWindowBackground = true
         let bg = hudBackground(radius: 14)
         bg.frame = NSRect(x: 0, y: 0, width: 236, height: 420)
-        let view = NSView(frame: bg.bounds)
+        let view = ClickDragView(frame: bg.bounds)
+        view.toolTip = "Clic para ampliar o reducir · arrastra para moverla"
+        view.onClick = { [weak self] in
+            self?.big.toggle()
+            self?.tick()
+        }
         view.autoresizingMask = [.width, .height]
         view.wantsLayer = true
         stage.backgroundColor = NSColor.black.cgColor
@@ -83,7 +89,9 @@ final class PreviewController {
         let out = Prefs.outSize
         let W = CGFloat(out.w), H = CGFloat(out.h)
         let layout = Prefs.layout
-        let scale = min(300 / W, min(460, z.screen.visibleFrame.height * 0.55) / H)
+        let v = z.screen.visibleFrame
+        let scale = big ? min((v.width * 0.8) / W, (v.height * 0.9 - 38) / H)
+                        : min(300 / W, min(460, v.height * 0.55) / H)
         let size = NSSize(width: (W * scale).rounded(), height: (H * scale).rounded())
         let total = NSSize(width: max(size.width + 16, 180), height: size.height + 38)
         if panel.frame.size != total { place(panel, total, avoiding: z) }
@@ -121,13 +129,17 @@ final class PreviewController {
 
         note.stringValue = !CGPreflightScreenCaptureAccess() ? "Falta el permiso de pantalla"
             : camWanted && meme.isEmpty && AVCaptureDevice.authorizationStatus(for: .video) != .authorized ? "Falta el permiso de cámara"
-            : "Vista previa · \(Prefs.formatLabel)"
+            : "\(Prefs.formatLabel) · clic para \(big ? "reducir" : "ampliar")"
         mirror(z)
     }
 
     /// A la derecha de la pantalla; a la izquierda si taparía la zona elegida.
     private func place(_ panel: NSPanel, _ size: NSSize, avoiding z: Zone) {
         let v = z.screen.visibleFrame
+        if big {
+            panel.setFrame(NSRect(x: v.midX - size.width / 2, y: v.midY - size.height / 2, width: size.width, height: size.height), display: true)
+            return
+        }
         var x = v.maxX - size.width - 16
         if z.frame.maxX > x && z.frame.minX > v.minX + size.width + 16 { x = v.minX + 16 }
         panel.setFrame(NSRect(x: x, y: v.midY - size.height / 2, width: size.width, height: size.height), display: true)
@@ -270,6 +282,69 @@ final class PreviewController {
         if let s = session { queue.async { s.stopRunning() } }
         session = nil
         cameraKey = ""
+    }
+}
+
+/// Un clic hace una cosa; arrastrar mueve la ventana.
+private final class ClickDragView: NSView {
+    var onClick: (() -> Void)?
+    private var start = NSPoint.zero
+    private var dragged = false
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func mouseDown(with event: NSEvent) {
+        start = NSEvent.mouseLocation
+        dragged = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = NSEvent.mouseLocation
+        guard hypot(p.x - start.x, p.y - start.y) > 4 else { return }
+        dragged = true
+        window?.performDrag(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) { if !dragged { onClick?() } }
+}
+
+/// Tu cámara a la vista mientras grabas. Es una ventana de la app, así que no sale en el vídeo.
+@MainActor
+final class CameraBubble {
+    private var panel: FloatingPanel?
+
+    func show(session: AVCaptureSession, zone: NSRect) {
+        hide()
+        let size = NSSize(width: 165, height: 220)
+        let p = FloatingPanel(size: size)
+        p.isMovableByWindowBackground = true
+        let view = NSView(frame: NSRect(origin: .zero, size: size))
+        view.wantsLayer = true
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.videoGravity = .resizeAspectFill
+        layer.frame = view.bounds
+        layer.cornerRadius = 16
+        layer.masksToBounds = true
+        if let c = layer.connection, c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = false
+        }
+        view.layer?.addSublayer(layer)
+        p.contentView = view
+        // En la misma esquina que tendrá en el vídeo; se puede arrastrar si estorba.
+        let c = Prefs.corner
+        let x = c.hasSuffix("i") ? zone.minX + 16 : zone.maxX - size.width - 16
+        let y = c.hasPrefix("a") ? zone.maxY - size.height - 16 : zone.minY + 16
+        p.setFrameOrigin(NSPoint(x: x, y: y))
+        p.orderFrontRegardless()
+        panel = p
+    }
+
+    func hide() {
+        panel?.orderOut(nil)
+        panel = nil
     }
 }
 

@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appMenu.addItem(withTitle: "Acerca de Upload-it", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Ajustes…", action: #selector(openSettingsMenu(_:)), keyEquivalent: ",").target = self
-        appMenu.addItem(withTitle: "Ver la guía", action: #selector(guideMenu(_:)), keyEquivalent: "").target = self
+        appMenu.addItem(withTitle: "Cómo se usa", action: #selector(guideMenu(_:)), keyEquivalent: "").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Ocultar Upload-it", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Salir de Upload-it", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

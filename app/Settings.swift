@@ -122,6 +122,7 @@ struct SettingsView: View {
     @AppStorage("camID") private var camID = ""
     @AppStorage("audio") private var audio = "master"
     @AppStorage("mic") private var mic = false
+    @AppStorage("micID") private var micID = ""
     @AppStorage("countdown") private var countdown = true
     @AppStorage("shortcut") private var shortcut = "cmdShift6"
     @AppStorage("autoUpdate") private var autoUpdate = true
@@ -138,7 +139,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Clip vertical") {
-                Picker("Formato", selection: $layout) {
+                Picker("Diseño", selection: $layout) {
                     ForEach(Prefs.layouts, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 if layout == "esquina" {
@@ -161,7 +162,13 @@ struct SettingsView: View {
                     Text("Máster de Ableton").tag("master")
                     Text("Sin sonido").tag("none")
                 }
-                Toggle("Micrófono (hablar en el vídeo)", isOn: $mic)
+                Picker("Micrófono (hablar en el vídeo)", selection: Binding(
+                    get: { mic ? micID : "none" },
+                    set: { mic = $0 != "none"; if $0 != "none" { micID = $0 } })) {
+                    Text("Sin micrófono").tag("none")
+                    Text("El predeterminado del Mac").tag("")
+                    ForEach(MicCapture.devices(), id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+                }
                 Toggle("Cuenta atrás de 3 segundos", isOn: $countdown)
                 Picker("Tamaño del vídeo", selection: $format) {
                     ForEach(Prefs.formats, id: \.id) { f in
@@ -247,7 +254,7 @@ final class SettingsWindow {
 
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 600),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
             w.title = "Ajustes de Upload-it"
             w.isReleasedWhenClosed = false

@@ -25,6 +25,7 @@ final class CaptureController: NSObject {
     private var memeUsed = ""
     private var memeWindow: MemeWindow?
     private var micWindow: MicWindow?
+    private let bubble = CameraBubble()
 
     // MARK: entrada
 
@@ -588,6 +589,7 @@ final class CaptureController: NSObject {
         startedAt = Date()
         state = .recording
         showPill(near: zone)
+        if let s = recorder.cameraSession { bubble.show(session: s, zone: zone) }
         // «Parar» en el dispositivo de Ableton también termina la grabación.
         watch = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -650,6 +652,7 @@ final class CaptureController: NSObject {
         watch?.invalidate(); watch = nil
         pillTimer?.invalidate(); pillTimer = nil
         pill?.orderOut(nil); pill = nil
+        bubble.hide()
         frame.hide()
         let duration = Date().timeIntervalSince(startedAt)
         // El panel sale ya, mientras se monta el vídeo.
