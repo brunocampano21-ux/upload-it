@@ -247,7 +247,7 @@ function previewHTML() {
   const vid = srv.job.videoId;
   return `<aside class="pv">
     <div class="screen ${draft.background === 'negro' ? 'black' : ''}">
-      ${img ? `<div class="bg" style="background-image:url('${img}')"></div><div class="fg" style="background-image:url('${img}')"></div>` : '<span>La imagen aparecerá aquí</span>'}
+      ${img ? `<div class="bg" style="background-image:url('${img}')"></div><div class="fg" style="background-image:url('${img}')"></div>` : a ? '' : '<span>La imagen aparecerá aquí</span>'}
       ${a ? `<button class="play" id="play" aria-label="Escuchar">${playIcon()}</button><div class="bar" id="abar"></div>` : ''}
     </div>
     <div class="meta">
@@ -389,7 +389,7 @@ function bind() {
   on('#fPl', 'change', (e) => { draft.playlistId = e.target.value; save(); });
   on('#fVis', 'change', (e) => { draft.privacy = e.target.value; save(); renderHead(); });
   on('#more', 'toggle', (e) => { more = e.target.open; if (more && playlists === null && srv.connected) loadPlaylists(); });
-  document.querySelectorAll('.drop[data-kind]').forEach(setupDrop);
+  document.querySelectorAll('.drop[data-kind]').forEach((el) => setupDrop(el));   // forEach pasa también el índice
   const cd = $('#clientDrop'); if (cd) setupDrop(cd, uploadClient);
   on('#auth', 'click', () => { location.href = '/auth'; });
   on('#reveal', 'click', () => api('/api/reveal', { method: 'POST' }));
