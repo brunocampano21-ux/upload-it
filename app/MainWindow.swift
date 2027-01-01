@@ -11,16 +11,16 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     private var pending = ""
 
     init() {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 940),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 760),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
                          backing: .buffered, defer: false)
         w.title = "Upload-it"
         w.titlebarAppearsTransparent = true
         w.appearance = NSAppearance(named: .darkAqua)
         w.backgroundColor = NSColor(calibratedWhite: 0.06, alpha: 1)
-        w.minSize = NSSize(width: 960, height: 660)
+        w.minSize = NSSize(width: 800, height: 640)
         w.center()
-        w.setFrameAutosaveName("UploadItMain")
+        w.setFrameAutosaveName("UploadItCompacta")
         w.collectionBehavior = [.moveToActiveSpace]
         super.init(window: w)
 
@@ -40,6 +40,20 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
     }
 
     required init?(coder: NSCoder) { fatalError("no se usa") }
+
+    private var smallFrame: NSRect?
+
+    /// Vista previa ampliada: la ventana ocupa la pantalla y luego vuelve a su sitio.
+    func zoom(_ on: Bool) {
+        guard let w = window else { return }
+        if on, smallFrame == nil, let screen = w.screen ?? NSScreen.main {
+            smallFrame = w.frame
+            w.setFrame(screen.visibleFrame, display: true, animate: true)
+        } else if !on, let f = smallFrame {
+            smallFrame = nil
+            w.setFrame(f, display: true, animate: true)
+        }
+    }
 
     func reload() { if base == nil { connect() } else { web.reload() } }
 

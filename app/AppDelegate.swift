@@ -74,7 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel?.show(path: path)
     }
 
-    func hidePanel() { panel?.window?.orderOut(nil) }
+    func hidePanel() { panel?.zoom(false); panel?.window?.orderOut(nil) }
+    func zoomPanel(_ on: Bool) { panel?.zoom(on) }
 
     // Lo que se abre encima de la zona de captura la cierra antes, para que no quede tapado.
     func showSettings() { capture.closeTool(); settings.show() }

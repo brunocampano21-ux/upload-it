@@ -24,6 +24,7 @@ final class CaptureController: NSObject {
     private var layout = Prefs.layout
     private var memeUsed = ""
     private var memeWindow: MemeWindow?
+    private var micWindow: MicWindow?
 
     // MARK: entrada
 
@@ -48,6 +49,9 @@ final class CaptureController: NSObject {
         memeWindow?.onClose = nil
         memeWindow?.close()
         memeWindow = nil
+        micWindow?.onClose = nil
+        micWindow?.close()
+        micWindow = nil
         overlays.forEach { $0.window.orderOut(nil) }
         overlays.removeAll()
         toolbar?.orderOut(nil)
@@ -437,7 +441,8 @@ final class CaptureController: NSObject {
         let sound = submenu("Sonido", icon: Prefs.audio == "none" ? "speaker.slash" : "speaker.wave.2")
         item(sound, "Máster de Ableton", #selector(pickAudio(_:)), Prefs.audio == "master", "master")
         item(sound, "Sin sonido", #selector(pickAudio(_:)), Prefs.audio == "none", "none")
-        item(m, "Micrófono (hablar en el vídeo)", #selector(toggleMic), Prefs.mic, icon: "mic")
+        let micName = MicCapture.devices().first { $0.uniqueID == Prefs.micID }?.localizedName
+        item(m, Prefs.mic ? "Micrófono: \(micName ?? "el del Mac")…" : "Micrófono…", #selector(chooseMic), Prefs.mic, icon: "mic")
         item(m, "Cuenta atrás de 3 segundos", #selector(toggleCountdown), Prefs.countdown, icon: "timer")
         let quality = submenu("Calidad: \(Prefs.res)p · \(Prefs.fps) fps", icon: "slider.horizontal.3")
         func group(_ title: String, _ key: String, _ options: [(Int, String)], _ current: Int) {
@@ -498,7 +503,23 @@ final class CaptureController: NSObject {
     }
 
     @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
-    @objc private func toggleMic() { Prefs.d.set(!Prefs.mic, forKey: "mic") }
+    @objc private func chooseMic() {
+        guard micWindow == nil, memeWindow == nil else { return }
+        overlays.forEach { $0.window.orderOut(nil) }
+        toolbar?.orderOut(nil)
+        preview.window?.orderOut(nil)
+        let w = MicWindow()
+        w.onClose = { [weak self] in
+            guard let self else { return }
+            self.micWindow = nil
+            self.preview.window?.orderFrontRegardless()
+            self.overlays.forEach { $0.window.orderFrontRegardless() }
+            self.toolbar?.orderFrontRegardless()
+            self.overlays.first { $0.view.selection != nil }?.window.makeKey()
+        }
+        micWindow = w
+        w.show()
+    }
     @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
     @objc private func pickQuality(_ i: NSMenuItem) {
         let parts = (i.representedObject as? String ?? "").split(separator: ":")
@@ -523,7 +544,7 @@ final class CaptureController: NSObject {
     // MARK: grabar
 
     func record() {
-        guard state == .choosing, memeWindow == nil else { return }
+        guard state == .choosing, memeWindow == nil, micWindow == nil else { return }
         guard let sel = overlays.first(where: { $0.view.selection != nil }), let s = sel.view.selection,
               let screen = sel.window.screen else { NSSound.beep(); return }
         let b = sel.view.bounds
@@ -554,7 +575,7 @@ final class CaptureController: NSObject {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
                                      fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h))
-            if Prefs.mic { try await recorder.startMic() }
+            if Prefs.mic { try await recorder.startMic(id: Prefs.micID) }
         } catch {
             frame.hide()
             _ = await recorder.stop()

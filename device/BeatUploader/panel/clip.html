@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Upload-it · Clip</title>
-<script>window.NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit);</script>
+<script>window.NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit); if (window.NATIVE) document.documentElement.classList.add('app');</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0f0f0f">
 <link rel="icon" href="/icon-192.png">
@@ -40,6 +40,18 @@
   .stage{position:relative;background:var(--deep);overflow:hidden;min-height:420px;user-select:none;touch-action:none}
   .side{border-left:1px solid var(--line-soft);padding:20px;display:flex;flex-direction:column;gap:18px;max-height:calc(100vh - 150px);overflow:auto}
 
+  /* Dentro de la app: sin márgenes, el panel llena una ventana compacta. */
+  .app .wrap{height:100vh;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px 0 0}
+  .app .modal{width:100%;height:100%;min-height:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+  .app .head{padding:8px 16px}
+  .app .grid{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr)}
+  .app .stage{min-height:0}
+  .app .side{max-height:none;min-height:0;border-top:0;border-left:1px solid var(--line-soft)}
+  .app .review{padding:8px;gap:8px}
+  .app .mock .phone:not(.big){height:calc(100vh - 270px);max-height:660px;min-height:0}
+  .app .review video.main:not(.big){height:calc(100vh - 220px)}
+  .app .mock video.main:not(.big){height:85%}
+
   /* Escenario */
   .empty{position:absolute;inset:24px;border:1px dashed var(--line);border-radius:12px;display:grid;place-content:center;text-align:center;padding:24px;gap:10px}
   .empty h2{margin:0;font-size:24px}
@@ -72,8 +84,9 @@
   .review{align-content:center;justify-items:center;gap:12px;padding:16px}
   .vhead{display:grid;justify-items:center;gap:6px}
   .mock .phone{cursor:zoom-in}
-  .mock .phone.big{position:fixed;z-index:50;height:94vh;min-height:0;left:50%;top:3vh;transform:translateX(-50%);box-shadow:0 0 0 100vmax rgba(0,0,0,.94);cursor:zoom-out}
-  .review video.main.big{position:fixed;inset:0;width:100vw;height:100vh;max-width:none;object-fit:contain;border-radius:0;z-index:50;background:#000}
+  #fsv{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:0;background:#000}
+  #fsv.mock .phone{height:94vh;max-height:none;min-height:0;cursor:zoom-out}
+  #fsv.review:not(.mock) video.main{height:94vh;max-width:96vw;width:auto}
   #fsx{display:none;position:fixed;z-index:51;top:14px;right:16px;border:0;border-radius:16px;padding:8px 16px;font-size:13px;font-weight:500;background:#2a2a2a;color:#fff;cursor:pointer}
   body.fs #fsx{display:block}
   .vtabs{display:flex;gap:3px;background:#0f0f0f;border-radius:18px;padding:3px}
@@ -603,12 +616,8 @@ function buildReview(st) {
     <div class="vsub" id="vsub"></div></div>`;
   st.querySelectorAll('.vtabs button').forEach((b) => b.onclick = () => { vsel.app = b.dataset.v; vsel.profile = false; store.set('view', vsel.app); applyView(); });
   const v = $('#final');
-  // Clic en la vista previa: pantalla completa. Se sale con el botón, con Esc o con otro clic en el móvil.
-  rv.querySelector('.phone').onclick = () => {
-    const el = vsel.app === 'video' ? v : rv.querySelector('.phone');
-    if (vsel.app !== 'video' && el.classList.contains('big')) return closeBig();
-    el.classList.add('big'); document.body.classList.add('fs'); v.play().catch(() => {});
-  };
+  // Clic en la vista previa: ampliarla.
+  rv.querySelector('.phone').onclick = openBig;
   v.onloadedmetadata = applyView;
   applyView();
 }
@@ -665,16 +674,33 @@ function appUI(app, user) {
     ${at(bottom(21.5), '', 'pbar')}
     ${at('', tab(HOME) + tab('<circle cx="12" cy="12" r="9"/><path class="pfill" d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
 }
+const zoomWindow = (on) => { if (window.NATIVE) window.webkit.messageHandlers.uploadit.postMessage({ cmd: 'zoom', args: { on } }).catch(() => {}); };
+function openBig() {
+  const rv = $('#rv'); if (!rv || $('#fsv')) return;
+  const box = document.createElement('div');
+  box.id = 'fsv'; box.className = rv.className.replace('profile', '');
+  box.appendChild(rv.querySelector('.phone').cloneNode(true));
+  document.body.appendChild(box);
+  document.body.classList.add('fs');
+  const copy = box.querySelector('video.main'), original = $('#final');
+  original.pause();
+  copy.removeAttribute('id'); copy.muted = false; copy.loop = true; copy.controls = !box.classList.contains('mock');
+  copy.play().catch(() => {});
+  box.onclick = (e) => { if (box.classList.contains('mock') || e.target === box) closeBig(); };
+  zoomWindow(true);
+}
 function closeBig() {
-  document.querySelectorAll('.big').forEach((e) => e.classList.remove('big'));
+  const box = $('#fsv'); if (!box) return;
+  box.remove();
   document.body.classList.remove('fs');
+  zoomWindow(false);
+  const v = $('#final'); if (v && vsel.app !== 'video') v.play().catch(() => {});
 }
 document.body.insertAdjacentHTML('beforeend', '<button id="fsx" type="button">Salir (Esc)</button>');
 document.getElementById('fsx').onclick = closeBig;
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBig(); });
 function applyView() {
   const rv = $('#rv'), v = $('#final'); if (!rv || !v) { closeBig(); return; }
-  if (!document.querySelector('.big')) document.body.classList.remove('fs');
   const app = VIEWS.some(([k]) => k === vsel.app) ? vsel.app : 'video';
   const ratio = v.videoWidth / v.videoHeight || 9 / 16;
   rv.className = `review ${app === 'video' ? '' : 'mock ' + app} ${ratio < 0.62 ? 'tall' : ''} ${app !== 'video' && vsel.profile ? 'profile' : ''}`;
@@ -686,9 +712,13 @@ function applyView() {
   const who = rv.querySelector('.grid9 .who i');
   who.style.cssText = photo(app);
   const sub = $('#vsub');
-  if (app === 'video') { sub.innerHTML = ''; return; }
-  sub.innerHTML = `<div class="vtabs"><button data-p="0" class="${vsel.profile ? '' : 'on'}">Feed</button><button data-p="1" class="${vsel.profile ? 'on' : ''}">Perfil</button></div>
+  if (app === 'video') {
+    sub.innerHTML = '<div class="vtabs"><button data-big>Ampliar</button></div>';
+    sub.querySelector('[data-big]').onclick = openBig; return;
+  }
+  sub.innerHTML = `<div class="vtabs"><button data-p="0" class="${vsel.profile ? '' : 'on'}">Feed</button><button data-p="1" class="${vsel.profile ? 'on' : ''}">Perfil</button><button data-big>Ampliar</button></div>
     <span>${ratio > 0.8 ? 'En el móvil se ve pequeño: para este destino va mejor 9:16.' : ''} No es la vista original de la app (derechos de autor), pero es fiel. Sin afiliación.</span>`;
+  sub.querySelector('[data-big]').onclick = openBig;
   sub.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { vsel.profile = b.dataset.p === '1'; applyView(); });
 }
 

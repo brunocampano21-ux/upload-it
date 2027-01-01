@@ -23,6 +23,7 @@ enum Prefs {
     }
     static var audio: String { d.string(forKey: "audio") ?? "master" }
     static var mic: Bool { d.bool(forKey: "mic") }
+    static var micID: String { d.string(forKey: "micID") ?? "" }
     static var countdown: Bool { d.bool(forKey: "countdown") }
     static var shortcut: String { d.string(forKey: "shortcut") ?? "cmdShift6" }
     static var autoUpdate: Bool { d.bool(forKey: "autoUpdate") }

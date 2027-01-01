@@ -24,6 +24,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         case "openSettings":
             AppDelegate.shared?.showSettings()
             replyHandler(true, nil)
+        case "zoom":
+            AppDelegate.shared?.zoomPanel(args["on"] as? Bool ?? false)
+            replyHandler(true, nil)
         case "openExternal":
             if let s = args["url"] as? String, let u = URL(string: s) { NSWorkspace.shared.open(u) }
             replyHandler(true, nil)
