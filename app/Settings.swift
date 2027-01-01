@@ -71,6 +71,7 @@ enum Prefs {
                info: "Toda tu pantalla sin recortar nada. En YouTube puede verse con una franja fina a los lados."),
     ] }
     static var format: String { get { d.string(forKey: "format") ?? "9x16" } set { d.set(newValue, forKey: "format") } }
+    static var liveMix: Bool { d.object(forKey: "liveMix") == nil ? true : d.bool(forKey: "liveMix") }
     static var preview: Bool { get { d.bool(forKey: "preview") } set { d.set(newValue, forKey: "preview") } }
     static var customW: Int { get { even(d.integer(forKey: "customW"), 1080) } set { d.set(newValue, forKey: "customW") } }
     static var customH: Int { get { even(d.integer(forKey: "customH"), 1920) } set { d.set(newValue, forKey: "customH") } }
@@ -132,6 +133,7 @@ struct SettingsView: View {
     @AppStorage("res") private var res = 1080
     @AppStorage("fps") private var fps = 30
     @AppStorage("mbps") private var mbps = 0
+    @AppStorage("liveMix") private var liveMix = true
     @ObservedObject private var updater = Updater.shared
     @State private var cameras: [[String: Any]] = Recorder.cameras()
     @State private var atLogin = SMAppService.mainApp.status == .enabled
@@ -189,6 +191,7 @@ struct SettingsView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             Section("Calidad del clip") {
+                Toggle("Montar mientras grabo (el clip sale al momento)", isOn: $liveMix)
                 Picker("Resolución", selection: $res) {
                     ForEach(Prefs.resolutions, id: \.0) { Text($0.1).tag($0.0) }
                 }

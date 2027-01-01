@@ -103,7 +103,42 @@ module.exports = function createClip(ctx) {
   }
   const num = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
 
+  // La app ya juntó pantalla y cámara: el vídeo se copia tal cual y solo se le pone el sonido.
+  async function addSound(video, o) {
+    const total = (await mediaDuration(video.path)) || num(o.duration, 0, 3600, 0);
+    if (total < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
+    const args = ['-i', video.path], chains = [], labels = [];
+    for (const src of [clip.audio, clip.media.mic].filter(Boolean)) {
+      const late = Math.round(src.start - video.start);   // positivo: empezó después que el vídeo
+      if (late < 0) args.push('-ss', (-late / 1000).toFixed(3));
+      args.push('-i', src.path);
+      const i = labels.length + 1;
+      chains.push(`[${i}:a]aformat=sample_rates=48000:channel_layouts=stereo${late > 0 ? `,adelay=${late}|${late}` : ''}[a${i}]`);
+      labels.push(`[a${i}]`);
+    }
+    if (!labels.length) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); chains.push('[1:a]anull[a1]'); labels.push('[a1]'); }
+    chains.push(labels.length > 1
+      ? `${labels.join('')}amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=false,apad[a]`
+      : `${labels[0]}apad[a]`);
+    const id = Date.now();
+    const out = path.join(CLIP_DIR, `toma-${id}.mp4`);
+    await runFfmpeg([...args, '-t', total.toFixed(3), '-filter_complex', chains.join(';'), '-map', '0:v', '-map', '[a]',
+      '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out],
+    (p) => { clip.progress = p; }, total);
+    await keepTake(id, out);
+  }
+  async function keepTake(id, out) {
+    const duration = await mediaDuration(out);
+    if (duration < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
+    const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration };
+    clip.takes.push(take);
+    saveTakes();
+    clip.final = take;
+    clip.publish = null;
+  }
+
   async function render(o) {
+    if (clip.media.video) return addSound(clip.media.video, o);
     const sc = clip.media.screen;
     if (!sc) throw new Error('No llegó la grabación de la pantalla.');
     const layout = ['esquina', 'arriba', 'pantalla'].includes(o.layout) ? o.layout : 'esquina';
@@ -180,13 +215,7 @@ module.exports = function createClip(ctx) {
     const hardware = ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', `${target}M`, '-maxrate', `${Math.round(target * 1.5)}M`, '-bufsize', `${target * 2}M`];
     if (!isMac) await encode(software);
     else await encode(hardware).catch((e) => { log('Clip: sin codificador del Mac,', e.message.slice(0, 200)); return encode(software); });
-    const duration = await mediaDuration(out);
-    if (duration < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
-    const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration };
-    clip.takes.push(take);
-    saveTakes();
-    clip.final = take;
-    clip.publish = null;
+    await keepTake(id, out);
   }
 
   // ---------- Destinos ----------
@@ -359,8 +388,8 @@ module.exports = function createClip(ctx) {
     if (m === 'POST' && p === '/api/clip/local') {
       const o = JSON.parse(await readBody(req) || '{}');
       const src = String(o.path || '');
-      const pattern = o.kind === 'meme' ? /^uploadit-meme-\d+\.(png|jpe?g|gif|mp4|mov|m4v)$/i : /^uploadit-(screen|cam|mic)-\d+\.(mp4|mov|m4a)$/;
-      if (!['screen', 'cam', 'meme', 'mic'].includes(o.kind) || !path.isAbsolute(src) || !pattern.test(path.basename(src)) || !fs.existsSync(src)) {
+      const pattern = o.kind === 'meme' ? /^uploadit-meme-\d+\.(png|jpe?g|gif|mp4|mov|m4v)$/i : /^uploadit-(screen|cam|mic|video)-\d+\.(mp4|mov|m4a)$/;
+      if (!['screen', 'cam', 'meme', 'mic', 'video'].includes(o.kind) || !path.isAbsolute(src) || !pattern.test(path.basename(src)) || !fs.existsSync(src)) {
         send(res, 400, { error: 'No encuentro la grabación de la app.' }); return true;
       }
       const dest = path.join(CLIP_DIR, `${o.kind}${path.extname(src)}`);

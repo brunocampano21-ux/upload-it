@@ -4,7 +4,8 @@ import CoreMedia
 import ScreenCaptureKit
 
 /// Graba la zona de la pantalla (ScreenCaptureKit) y la cámara (AVFoundation) en archivos temporales.
-final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileOutputRecordingDelegate {
+final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileOutputRecordingDelegate,
+                      AVCaptureVideoDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "uploadit.screen")
     private var stream: SCStream?
     private var writer: AVAssetWriter?
@@ -20,6 +21,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
     private var camFinished: CheckedContinuation<Void, Never>?
 
     private var mic: MicCapture?
+    private var mix: LiveMix?          // solo se toca desde «queue»
 
     /// Para enseñar la cámara mientras se graba. Se crea antes de empezar: engancharla después corta la grabación.
     private(set) var cameraPreview: AVCaptureVideoPreviewLayer?
@@ -44,7 +46,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
     // MARK: empezar
 
     func start(displayID: CGDirectDisplayID, crop: CGRect, scale: CGFloat, camera: Bool, cameraID: String?,
-               fps: Int, maxHeight: Int) async throws {
+               fps: Int, maxHeight: Int, live: LiveMix.Plan? = nil) async throws {
         _ = await stop()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let display = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
@@ -68,6 +70,19 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         cfg.pixelFormat = kCVPixelFormatType_32BGRA
         cfg.showsCursor = true
         cfg.queueDepth = 6
+
+        if let live {
+            // Pantalla y cámara se juntan al vuelo: no hay archivos por separado.
+            let m = try LiveMix(plan: live)
+            queue.sync { mix = m }
+            let s = SCStream(filter: filter, configuration: cfg, delegate: self)
+            try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            try await s.startCapture()
+            stream = s
+            if camera { try await startCamera(id: cameraID, live: true) }
+            queue.sync { m.start(on: queue) }
+            return
+        }
 
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("uploadit-screen-\(Int(Self.now())).mp4")
         let w = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -100,7 +115,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         if camera { try await startCamera(id: cameraID) }
     }
 
-    private func startCamera(id: String?) async throws {
+    private func startCamera(id: String?, live: Bool = false) async throws {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw AppError("Upload-it no tiene permiso para la cámara. Dáselo en Ajustes del Sistema › Privacidad y seguridad › Cámara.")
         }
@@ -113,8 +128,17 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         guard s.canAddInput(input) else { throw AppError("No se pudo usar la cámara.") }
         s.addInput(input)
         let out = AVCaptureMovieFileOutput()
-        guard s.canAddOutput(out) else { throw AppError("No se pudo grabar la cámara.") }
-        s.addOutput(out)
+        if live {
+            let data = AVCaptureVideoDataOutput()
+            data.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            data.alwaysDiscardsLateVideoFrames = true
+            data.setSampleBufferDelegate(self, queue: queue)
+            guard s.canAddOutput(data) else { throw AppError("No se pudo grabar la cámara.") }
+            s.addOutput(data)
+        } else {
+            guard s.canAddOutput(out) else { throw AppError("No se pudo grabar la cámara.") }
+            s.addOutput(out)
+        }
         s.commitConfiguration()
         let preview = AVCaptureVideoPreviewLayer(session: s)
         preview.videoGravity = .resizeAspectFill
@@ -126,6 +150,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             DispatchQueue.global(qos: .userInitiated).async { s.startRunning(); c.resume() }
         }
+        if live { session = s; return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("uploadit-cam-\(Int(Self.now())).mov")
         camURL = url
         camStart = 0
@@ -146,10 +171,12 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
     // MARK: fotogramas de la pantalla
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid, let input, let writer else { return }
+        guard type == .screen, sampleBuffer.isValid else { return }
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int,
               let status = SCFrameStatus(rawValue: raw), status == .complete else { return }
+        if let mix { mix.screen = CMSampleBufferGetImageBuffer(sampleBuffer); return }
+        guard let input, let writer else { return }
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         if !started {
             writer.startSession(atSourceTime: pts)
@@ -166,6 +193,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
     }
 
     // MARK: cámara
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        mix?.camera = CMSampleBufferGetImageBuffer(sampleBuffer)
+    }
 
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
         camStart = Self.now()
@@ -210,6 +241,18 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
             }
         }
         if let (url, start) = finished { result["screen"] = ["path": url.path, "start": start] }
+
+        let mixed: (LiveMix, Bool)? = await withCheckedContinuation { (c: CheckedContinuation<(LiveMix, Bool)?, Never>) in
+            queue.async {
+                guard let m = self.mix else { c.resume(returning: nil); return }
+                self.mix = nil
+                m.finish { ok in c.resume(returning: (m, ok)) }
+            }
+        }
+        if let (m, ok) = mixed, ok {
+            result["video"] = ["path": m.url.path, "start": m.startedAt]
+            if m.cameraMissing { result["camMissing"] = true }
+        }
 
         if let m = movie, m.isRecording {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in

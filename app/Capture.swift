@@ -106,8 +106,17 @@ final class CaptureController: NSObject {
         cameraWanted = camOn
         do {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
+            // Con meme se monta al final; si no, pantalla y cámara salen juntas mientras grabas.
+            var live: LiveMix.Plan?
+            if Prefs.liveMix && memeUsed.isEmpty {
+                let out = Prefs.outSize, fps = Prefs.fps
+                let auto = min(30, max(6, 12 * Double(out.w * out.h) * (fps == 60 ? 1.5 : 1) / (1080 * 1920)))
+                let mbps = Prefs.mbps > 0 ? Double(Prefs.mbps) : auto
+                live = LiveMix.Plan(width: out.w, height: out.h, fps: fps, bitrate: Int(mbps * 1_000_000),
+                                    layout: layout, corner: Prefs.corner, camera: camOn)
+            }
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
-                                     fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h))
+                                     fps: Prefs.fps, maxHeight: max(2400, Prefs.outSize.h), live: live)
             if Prefs.mic { try await recorder.startMic(id: Prefs.micID) }
         } catch {
             frame.hide()
@@ -216,10 +225,12 @@ final class CaptureController: NSObject {
         do {
             try await Server.post("api/clip/stop")
             let r = await recorder.stop()
-            guard let screen = r["screen"] as? [String: Any] else {
+            let video = r["video"] as? [String: Any]
+            guard let main = video ?? (r["screen"] as? [String: Any]) else {
                 throw AppError("No se grabó la pantalla. Revisa el permiso de «Grabación de pantalla» de Upload-it.")
             }
-            try await Server.post("api/clip/local", ["kind": "screen", "path": screen["path"] ?? "", "start": screen["start"] ?? 0])
+            try await Server.post("api/clip/local", ["kind": video == nil ? "screen" : "video",
+                                                     "path": main["path"] ?? "", "start": main["start"] ?? 0])
             if let cam = r["cam"] as? [String: Any] {
                 try await Server.post("api/clip/local", ["kind": "cam", "path": cam["path"] ?? "", "start": cam["start"] ?? 0])
             }
@@ -239,7 +250,7 @@ final class CaptureController: NSObject {
                                                       "size": ["w": out.w, "h": out.h], "fps": Prefs.fps, "mbps": Prefs.mbps,
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
-            if cameraWanted && r["cam"] == nil {
+            if cameraWanted && (video == nil ? r["cam"] == nil : r["camMissing"] != nil) {
                 alert("La cámara no se ha grabado", "El vídeo ha salido solo con la pantalla. Comprueba que ninguna otra app esté usando la cámara y vuelve a grabar.")
             }
         } catch {
