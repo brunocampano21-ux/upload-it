@@ -643,7 +643,7 @@ function appUI(app, user) {
     ${at(bottom(38), `<span class="pic" ${pic}></span><span>${u}</span><em>Seguir</em>`, 'pwho')}
     ${at(bottom(31.5), text.split('\n')[0], 'pline')}
     ${at(bottom(25), '', 'pbar')}
-    ${at('', tab(HOME) + tab('<rect x="4" y="4" width="16" height="16" rx="5"/><path class="pfill" d="M10 8.500l6 3.500-6 3.500z"/>', 1) + tab(PLANE) + tab('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>') + me, 'ptabs')}`;
+    ${at('', tab(HOME) + tab('<circle cx="12" cy="12" r="9"/><path class="pfill" d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 1) + tab(PLANE) + tab('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>') + me, 'ptabs')}`;
   return `${status}
     ${at('top:15.500cqw;right:24.500cqw;width:6cqw;height:6cqw', line('<path d="M3 4h13v10H8l-5 4zM19 9h2v11l-4-3h-6"/>'))}
     ${at('top:15.500cqw;right:13cqw;width:6cqw;height:6cqw', line('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'))}
@@ -657,7 +657,7 @@ function appUI(app, user) {
     ${at(bottom(33), `<span class="pic" ${pic}></span><span>@${u.replace(/\s+/g, '')}</span><em>Suscribirse</em>`, 'pwho')}
     ${at(bottom(25.5), esc((S.caption || 'Tu título saldrá aquí').split('\n')[0]), 'pline')}
     ${at(bottom(21.5), '', 'pbar')}
-    ${at('', tab(HOME) + tab('<path d="M16.500 3.500a4 4 0 0 1 1.500 7.500 4 4 0 0 1-3 7l-5.500 3a4 4 0 0 1-3.500-7.500 4 4 0 0 1 2.500-7z"/><path class="pfill" d="M10 9l5 3-5 3z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
+    ${at('', tab(HOME) + tab('<circle cx="12" cy="12" r="9"/><path class="pfill" d="M10 8.500l5.500 3.500-5.500 3.500z"/>', 1) + tab('<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>') + me, 'ptabs')}`;
 }
 function applyView() {
   const rv = $('#rv'), v = $('#final'); if (!rv || !v) return;
@@ -674,7 +674,7 @@ function applyView() {
   const sub = $('#vsub');
   if (app === 'video') { sub.innerHTML = ''; return; }
   sub.innerHTML = `<div class="vtabs"><button data-p="0" class="${vsel.profile ? '' : 'on'}">Feed</button><button data-p="1" class="${vsel.profile ? 'on' : ''}">Perfil</button></div>
-    <span>${ratio > 0.8 ? 'En el móvil se ve pequeño: para este destino va mejor 9:16.' : 'Vista aproximada.'}</span>`;
+    <span>${ratio > 0.8 ? 'En el móvil se ve pequeño: para este destino va mejor 9:16.' : 'Vista aproximada.'} Upload-it no está afiliada a TikTok, Instagram ni YouTube.</span>`;
   sub.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { vsel.profile = b.dataset.p === '1'; applyView(); });
 }
 
