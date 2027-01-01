@@ -21,8 +21,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
 
     private var mic: MicCapture?
 
-    /// Para enseñar la cámara mientras se graba.
-    var cameraSession: AVCaptureSession? { session }
+    /// Para enseñar la cámara mientras se graba. Se crea antes de empezar: engancharla después corta la grabación.
+    private(set) var cameraPreview: AVCaptureVideoPreviewLayer?
 
     static func now() -> Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -116,6 +116,13 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         guard s.canAddOutput(out) else { throw AppError("No se pudo grabar la cámara.") }
         s.addOutput(out)
         s.commitConfiguration()
+        let preview = AVCaptureVideoPreviewLayer(session: s)
+        preview.videoGravity = .resizeAspectFill
+        if let c = preview.connection, c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false       // igual que sale grabado
+            c.isVideoMirrored = false
+        }
+        cameraPreview = preview
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             DispatchQueue.global(qos: .userInitiated).async { s.startRunning(); c.resume() }
         }
@@ -216,6 +223,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureFileO
         if let url = camURL, camStart > 0, FileManager.default.fileExists(atPath: url.path) {
             result["cam"] = ["path": url.path, "start": camStart]
         }
+        cameraPreview = nil
         session = nil
         movie = nil
         camURL = nil

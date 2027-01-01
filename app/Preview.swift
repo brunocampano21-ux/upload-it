@@ -315,28 +315,23 @@ private final class ClickDragView: NSView {
 final class CameraBubble {
     private var panel: FloatingPanel?
 
-    func show(session: AVCaptureSession, zone: NSRect) {
+    func show(layer: AVCaptureVideoPreviewLayer, zone: NSRect, layout: String) {
         hide()
-        let size = NSSize(width: 165, height: 220)
+        // Con «Cámara arriba» es apaisada y va arriba en el centro; si no, vertical y en su esquina.
+        let top = layout == "arriba"
+        let size = top ? NSSize(width: 240, height: 170) : NSSize(width: 165, height: 220)
         let p = FloatingPanel(size: size)
         p.isMovableByWindowBackground = true
         let view = NSView(frame: NSRect(origin: .zero, size: size))
         view.wantsLayer = true
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
         layer.frame = view.bounds
         layer.cornerRadius = 16
         layer.masksToBounds = true
-        if let c = layer.connection, c.isVideoMirroringSupported {
-            c.automaticallyAdjustsVideoMirroring = false
-            c.isVideoMirrored = false
-        }
         view.layer?.addSublayer(layer)
         p.contentView = view
-        // En la misma esquina que tendrá en el vídeo; se puede arrastrar si estorba.
         let c = Prefs.corner
-        let x = c.hasSuffix("i") ? zone.minX + 16 : zone.maxX - size.width - 16
-        let y = c.hasPrefix("a") ? zone.maxY - size.height - 16 : zone.minY + 16
+        let x = top ? zone.midX - size.width / 2 : c.hasSuffix("i") ? zone.minX + 16 : zone.maxX - size.width - 16
+        let y = top || c.hasPrefix("a") ? zone.maxY - size.height - 16 : zone.minY + 16
         p.setFrameOrigin(NSPoint(x: x, y: y))
         p.orderFrontRegardless()
         panel = p

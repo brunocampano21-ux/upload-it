@@ -28,6 +28,7 @@ module.exports = function createClip(ctx) {
   const { request, form, apiError, runFfmpeg, mediaDuration, accessToken, maxApi, toMax, status, log,
     send, readBody, readJSON, writeJSON, WORK_DIR, OUT_DIR, APP_DIR, safeName, beatRecording, ytConnected, ytChannel, beatName } = ctx;
   const CLIP_DIR = path.join(WORK_DIR, 'clip');
+  const isMac = process.platform === 'darwin' || process.env.BU_FAKE_MAC === '1';
   const IG_FILE = path.join(APP_DIR, 'instagram.json');
   fs.mkdirSync(CLIP_DIR, { recursive: true });
 
@@ -145,7 +146,7 @@ module.exports = function createClip(ctx) {
     const crop = `crop=w=iw*${c.w.toFixed(5)}:h=ih*${c.h.toFixed(5)}:x=iw*${c.x.toFixed(5)}:y=ih*${c.y.toFixed(5)}`;
     let fg;
     if (!cam) {
-      fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${OUT_H}:flags=lanczos,setsar=1,format=yuv420p[v]`;
+      fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${OUT_W}:${OUT_H},setsar=1,format=yuv420p[v]`;
     } else if (layout === 'arriba') {
       const sh = OUT_H - TOP_CAM_H;
       fg = `[${si}:v]fps=${FPS},${crop},scale=${OUT_W}:${sh}:flags=lanczos,setsar=1[scr];` +
@@ -169,10 +170,16 @@ module.exports = function createClip(ctx) {
     const total = Math.max(0.5, sDur - Number(off(sc.start)));
     const id = Date.now();
     const out = path.join(CLIP_DIR, `toma-${id}.mp4`);
-    await runFfmpeg([...args, '-t', total.toFixed(3), '-filter_complex', fg, '-map', '[v]', '-map', '[a]',
-      '-c:v', 'libx264', '-preset', 'veryfast', ...rate, '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2),
+    const encode = (video) => runFfmpeg([...args, '-t', total.toFixed(3), '-filter_complex', fg, '-map', '[v]', '-map', '[a]',
+      ...video, '-pix_fmt', 'yuv420p', '-r', String(FPS), '-g', String(FPS * 2),
       '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-shortest', '-movflags', '+faststart', out],
     (p) => { clip.progress = p; clip.message = `Montando el clip… ${Math.round(p * 100)} %`; }, total);
+    const software = ['-c:v', 'libx264', '-preset', 'veryfast', ...rate];
+    // En el Mac codifica el chip de vídeo, que es mucho más rápido; si no se puede, por programa.
+    const target = mbps || autoMax;
+    const hardware = ['-c:v', 'h264_videotoolbox', '-profile:v', 'high', '-b:v', `${target}M`, '-maxrate', `${Math.round(target * 1.5)}M`, '-bufsize', `${target * 2}M`];
+    if (!isMac) await encode(software);
+    else await encode(hardware).catch((e) => { log('Clip: sin codificador del Mac,', e.message.slice(0, 200)); return encode(software); });
     const duration = await mediaDuration(out);
     if (duration < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
     const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration };

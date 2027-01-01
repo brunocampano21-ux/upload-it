@@ -23,6 +23,7 @@ final class CaptureController: NSObject {
     var watch: Timer?
     var layout = Prefs.layout
     var memeUsed = ""
+    var cameraWanted = false
     var memeWindow: MemeWindow?
     var micWindow: MicWindow?
     let bubble = CameraBubble()
@@ -102,6 +103,7 @@ final class CaptureController: NSObject {
         let overlayOn = layout != "pantalla" && Prefs.camOn
         memeUsed = overlayOn ? Prefs.meme : ""
         let camOn = overlayOn && memeUsed.isEmpty
+        cameraWanted = camOn
         do {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID,
@@ -119,7 +121,7 @@ final class CaptureController: NSObject {
         startedAt = Date()
         state = .recording
         showPill(near: zone)
-        if let s = recorder.cameraSession { bubble.show(session: s, zone: zone) }
+        if let l = recorder.cameraPreview { bubble.show(layer: l, zone: zone, layout: layout) }
         // «Parar» en el dispositivo de Ableton también termina la grabación.
         watch = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -237,6 +239,9 @@ final class CaptureController: NSObject {
                                                       "size": ["w": out.w, "h": out.h], "fps": Prefs.fps, "mbps": Prefs.mbps,
                                                       "corner": Prefs.corner, "duration": duration])
             state = .idle
+            if cameraWanted && r["cam"] == nil {
+                alert("La cámara no se ha grabado", "El vídeo ha salido solo con la pantalla. Comprueba que ninguna otra app esté usando la cámara y vuelve a grabar.")
+            }
         } catch {
             state = .idle
             alert("No se pudo guardar el clip", Recorder.explain(error))
