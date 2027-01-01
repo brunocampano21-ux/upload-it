@@ -16,6 +16,11 @@ enum Prefs {
     static var corner: String { d.string(forKey: "corner") ?? "ad" }
     static var camOn: Bool { get { d.bool(forKey: "camOn") } set { d.set(newValue, forKey: "camOn") } }
     static var camID: String { get { d.string(forKey: "camID") ?? "" } set { d.set(newValue, forKey: "camID") } }
+    /// Foto, GIF o vídeo que sale en el hueco de la cámara (vacío: la cámara de verdad).
+    static var meme: String {
+        get { let p = d.string(forKey: "meme") ?? ""; return FileManager.default.fileExists(atPath: p) ? p : "" }
+        set { d.set(newValue, forKey: "meme") }
+    }
     static var audio: String { d.string(forKey: "audio") ?? "master" }
     static var countdown: Bool { d.bool(forKey: "countdown") }
     static var shortcut: String { d.string(forKey: "shortcut") ?? "cmdShift6" }

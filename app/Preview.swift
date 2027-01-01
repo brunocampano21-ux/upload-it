@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ImageIO
 import ScreenCaptureKit
 
 /// Vista previa de cómo quedará el vídeo: la zona elegida y la cámara, colocadas igual que en el montaje (clip.js).
@@ -13,6 +14,10 @@ final class PreviewController {
     private var cameraLayer: AVCaptureVideoPreviewLayer?
     private var session: AVCaptureSession?
     private var cameraKey = ""
+    private var memeLayer: CALayer?
+    private var memePlayer: AVQueuePlayer?
+    private var memeLooper: AVPlayerLooper?
+    private var memeKey = ""
     private let note = NSTextField(labelWithString: "")
     private var timer: Timer?
     private var busy = false
@@ -35,6 +40,7 @@ final class PreviewController {
     func hide() {
         timer?.invalidate(); timer = nil
         stopCamera()
+        stopMeme()
         panel?.orderOut(nil)
         panel = nil
     }
@@ -61,6 +67,7 @@ final class PreviewController {
         p.contentView = bg
         panel = p
         cameraKey = ""
+        memeKey = ""
     }
 
     private func tick() {
@@ -95,13 +102,17 @@ final class PreviewController {
             camRect = CGRect(x: x * scale, y: y * scale, width: w * scale, height: h * scale)
             radius = w * 0.1048 * scale
         }
-        updateCamera(wanted: camWanted)
-        cameraLayer?.frame = camRect
-        cameraLayer?.cornerRadius = radius
+        let meme = camWanted ? Prefs.meme : ""
+        updateCamera(wanted: camWanted && meme.isEmpty)
+        updateMeme(meme)
+        for layer in [cameraLayer as CALayer?, memeLayer] {
+            layer?.frame = camRect
+            layer?.cornerRadius = radius
+        }
         CATransaction.commit()
 
         note.stringValue = !CGPreflightScreenCaptureAccess() ? "Falta el permiso de pantalla"
-            : camWanted && AVCaptureDevice.authorizationStatus(for: .video) != .authorized ? "Falta el permiso de cámara"
+            : camWanted && meme.isEmpty && AVCaptureDevice.authorizationStatus(for: .video) != .authorized ? "Falta el permiso de cámara"
             : "Vista previa · \(Prefs.formatLabel)"
         snapshot(z)
     }
@@ -137,6 +148,52 @@ final class PreviewController {
                 CATransaction.commit()
             }
         }
+    }
+
+    private func updateMeme(_ path: String) {
+        guard path != memeKey else { return }
+        stopMeme()
+        memeKey = path
+        guard !path.isEmpty else { return }
+        let url = URL(fileURLWithPath: path)
+        let layer: CALayer
+        if ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) {
+            let player = AVQueuePlayer()
+            player.isMuted = true
+            memeLooper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+            let video = AVPlayerLayer(player: player)
+            video.videoGravity = .resizeAspectFill
+            memePlayer = player
+            layer = video
+            player.play()
+        } else {
+            layer = CALayer()
+            layer.contentsGravity = .resizeAspectFill
+            if let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+                let frames = (0..<CGImageSourceGetCount(source)).compactMap { CGImageSourceCreateImageAtIndex(source, $0, nil) }
+                layer.contents = frames.first
+                if frames.count > 1 {                              // GIF animado
+                    let anim = CAKeyframeAnimation(keyPath: "contents")
+                    anim.values = frames
+                    anim.calculationMode = .discrete
+                    anim.duration = Double(frames.count) * 0.1
+                    anim.repeatCount = .infinity
+                    layer.add(anim, forKey: "gif")
+                }
+            }
+        }
+        layer.masksToBounds = true
+        stage.addSublayer(layer)
+        memeLayer = layer
+    }
+
+    private func stopMeme() {
+        memePlayer?.pause()
+        memeLooper = nil
+        memePlayer = nil
+        memeLayer?.removeFromSuperlayer()
+        memeLayer = nil
+        memeKey = ""
     }
 
     private func updateCamera(wanted: Bool) {

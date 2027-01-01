@@ -15,7 +15,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
         switch cmd {
         case "info", "getSettings":
             replyHandler(["version": Updater.currentVersion, "layout": Prefs.layout, "layoutName": Prefs.layoutName,
-                          "camOn": Prefs.camOn, "audio": Prefs.audio, "countdown": Prefs.countdown,
+                          "camOn": Prefs.camOn, "meme": !Prefs.meme.isEmpty, "audio": Prefs.audio, "countdown": Prefs.countdown,
                           "shortcut": Prefs.shortcutLabel, "corner": Prefs.corner,
                           "format": Prefs.formatLabel, "size": "\(Prefs.outSize.w) × \(Prefs.outSize.h)"], nil)
         case "capture":

@@ -32,7 +32,16 @@ module.exports = function createClip(ctx) {
   fs.mkdirSync(CLIP_DIR, { recursive: true });
 
   const clip = { stage: 'idle', message: '', progress: 0, stopRequested: false, audioMode: 'master',
-    media: {}, audio: null, final: null, publish: null, rec: null, savedFile: null };
+    media: {}, audio: null, final: null, publish: null, rec: null, takes: [] };
+
+  // ---------- Tomas: cada clip montado se guarda hasta que lo borres ----------
+  const TAKES_FILE = path.join(CLIP_DIR, 'takes.json');
+  clip.takes = (readJSON(TAKES_FILE) || []).filter((t) => t && t.path && fs.existsSync(t.path));
+  const saveTakes = () => writeJSON(TAKES_FILE, clip.takes.map(({ publish, ...t }) => t));
+  const publishing = () => !!(clip.publish && clip.publish.running);
+  function showTake(t) {
+    clip.final = t; clip.publish = t.publish || null; clip.stage = 'ready'; clip.message = '';
+  }
 
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -140,7 +149,8 @@ module.exports = function createClip(ctx) {
     const sc = clip.media.screen;
     if (!sc) throw new Error('No llegó la grabación de la pantalla.');
     const layout = ['esquina', 'arriba', 'pantalla'].includes(o.layout) ? o.layout : 'esquina';
-    const cam = layout !== 'pantalla' ? clip.media.cam : null;
+    const meme = layout !== 'pantalla' ? clip.media.meme : null;
+    const cam = layout !== 'pantalla' ? (meme || clip.media.cam) : null;
     const corner = ['ai', 'ad', 'bi', 'bd'].includes(o.corner) ? o.corner : 'ad';
     const c = { x: num(o.crop && o.crop.x, 0, 1, 0), y: num(o.crop && o.crop.y, 0, 1, 0) };
     c.w = num(o.crop && o.crop.w, 0.02, 1 - c.x, 1 - c.x); c.h = num(o.crop && o.crop.h, 0.02, 1 - c.y, 1 - c.y);
@@ -149,7 +159,7 @@ module.exports = function createClip(ctx) {
     const { corner: CORNER, topCamH: TOP_CAM_H } = geometry(OUT_W, OUT_H);
 
     const starts = [sc.start];
-    if (cam) starts.push(cam.start);
+    if (cam && !meme) starts.push(cam.start);
     if (clip.audio) starts.push(clip.audio.start);
     const T0 = Math.max(...starts);
     const off = (s) => ((T0 - s) / 1000).toFixed(3);
@@ -157,7 +167,10 @@ module.exports = function createClip(ctx) {
     const args = []; let n = 0;
     args.push('-ss', off(sc.start), '-i', sc.path); const si = n++;
     let ci = -1, mi = -1, ai = -1;
-    if (cam) { args.push('-ss', off(cam.start), '-i', cam.path); ci = n++; }
+    if (meme) {   // foto fija, GIF o vídeo: se repite hasta que acaba el clip
+      const loop = /\.gif$/i.test(meme.path) ? ['-ignore_loop', '0'] : /\.(png|jpe?g)$/i.test(meme.path) ? ['-loop', '1', '-framerate', '30'] : ['-stream_loop', '-1'];
+      args.push(...loop, '-i', meme.path); ci = n++;
+    } else if (cam) { args.push('-ss', off(cam.start), '-i', cam.path); ci = n++; }
     if (cam && layout === 'esquina') { args.push('-loop', '1', '-framerate', '30', '-i', await makeMask(CORNER)); mi = n++; }
     if (clip.audio) { args.push('-ss', off(clip.audio.start), '-i', clip.audio.path); ai = n++; }
     else if (clip.audioMode !== 'mic' || !sc.hasAudio) { args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'); ai = n++; }
@@ -185,25 +198,31 @@ module.exports = function createClip(ctx) {
     // Duración exacta: la de la pantalla desde el punto común de arranque (evita fuentes infinitas).
     const sDur = (await mediaDuration(sc.path)) || num(o.duration, 0, 3600, 0);
     const total = Math.max(0.5, sDur - Number(off(sc.start)));
-    const out = path.join(CLIP_DIR, 'final.mp4');
+    const id = Date.now();
+    const out = path.join(CLIP_DIR, `toma-${id}.mp4`);
     await runFfmpeg([...args, '-t', total.toFixed(3), '-filter_complex', fg, '-map', '[v]', '-map', '[a]',
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '60',
       '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-shortest', '-movflags', '+faststart', out],
     (p) => { clip.progress = p; clip.message = `Montando el clip… ${Math.round(p * 100)} %`; }, total);
     const duration = await mediaDuration(out);
     if (duration < 0.5) throw new Error('El clip ha salido vacío. Prueba a grabar otra vez.');
-    clip.final = { path: out, v: Date.now(), duration };
-    clip.savedFile = null;
+    const take = { id, v: id, n: clip.takes.reduce((m, t) => Math.max(m, t.n), 0) + 1, path: out, duration };
+    clip.takes.push(take);
+    saveTakes();
+    clip.final = take;
+    clip.publish = null;
   }
 
   // ---------- Destinos ----------
   function saveCopy(caption) {
-    if (clip.savedFile && fs.existsSync(clip.savedFile)) return clip.savedFile;
+    const take = clip.final;
+    if (take.savedFile && fs.existsSync(take.savedFile)) return take.savedFile;
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     const name = safeName((caption || '').split('\n')[0] || beatName() || 'clip');
-    const f = path.join(OUT_DIR, `${name} vertical ${stamp}.mp4`);
-    fs.copyFileSync(clip.final.path, f);
-    clip.savedFile = f;
+    const f = path.join(OUT_DIR, `${name} vertical ${stamp} toma ${take.n}.mp4`);
+    fs.copyFileSync(take.path, f);
+    take.savedFile = f;
+    saveTakes();
     return f;
   }
   function reveal(f) { if (process.platform === 'darwin') exec(`open -R "${f.replace(/"/g, '\\"')}"`); }
@@ -283,6 +302,7 @@ module.exports = function createClip(ctx) {
   async function publish(o) {
     const targets = (o.targets || []).filter((x) => ['instagram', 'shorts', 'tiktok', 'guardar'].includes(x));
     clip.publish = { running: true, targets: {} };
+    clip.final.publish = clip.publish;
     for (const k of targets) clip.publish.targets[k] = { stage: 'waiting', progress: 0, message: 'En cola', url: null };
     const file = saveCopy(o.caption);
     for (const k of targets) {
@@ -325,7 +345,8 @@ module.exports = function createClip(ctx) {
     return {
       stage: clip.stage, message: clip.message, progress: clip.progress, stopRequested: clip.stopRequested,
       recordingAudio: !!clip.rec, audioMode: clip.audioMode,
-      final: clip.final && { v: clip.final.v, duration: clip.final.duration },
+      final: clip.final && { id: clip.final.id, n: clip.final.n, v: clip.final.v, duration: clip.final.duration },
+      takes: clip.takes.map((t) => ({ id: t.id, n: t.n, duration: t.duration })),
       publish: clip.publish, inAbleton: !!maxApi, nativePicker: isMac, youtube: ytConnected(), name: beatName(),
       instagram: ig ? { connected: true, username: ig.username, page: ig.page } : { connected: false },
     };
@@ -376,8 +397,8 @@ module.exports = function createClip(ctx) {
     if (m === 'POST' && p === '/api/clip/local') {
       const o = JSON.parse(await readBody(req) || '{}');
       const src = String(o.path || '');
-      if (!['screen', 'cam'].includes(o.kind) || !path.isAbsolute(src) ||
-          !/^uploadit-(screen|cam)-\d+\.(mp4|mov)$/.test(path.basename(src)) || !fs.existsSync(src)) {
+      const pattern = o.kind === 'meme' ? /^uploadit-meme-\d+\.(png|jpe?g|gif|mp4|mov|m4v)$/i : /^uploadit-(screen|cam)-\d+\.(mp4|mov)$/;
+      if (!['screen', 'cam', 'meme'].includes(o.kind) || !path.isAbsolute(src) || !pattern.test(path.basename(src)) || !fs.existsSync(src)) {
         send(res, 400, { error: 'No encuentro la grabación de la app.' }); return true;
       }
       const dest = path.join(CLIP_DIR, `${o.kind}${path.extname(src)}`);
@@ -415,6 +436,21 @@ module.exports = function createClip(ctx) {
       }
       res.writeHead(200, { ...head, 'Content-Length': total });
       fs.createReadStream(clip.final.path).pipe(res); return true;
+    }
+    if (m === 'POST' && (p === '/api/clip/select' || p === '/api/clip/delete')) {
+      const o = JSON.parse(await readBody(req) || '{}');
+      if (publishing()) { send(res, 409, { error: 'Espera a que termine de publicarse.' }); return true; }
+      if (['recording', 'uploading', 'rendering'].includes(clip.stage)) { send(res, 409, { error: 'Termina primero el clip que está en marcha.' }); return true; }
+      const take = clip.takes.find((t) => t.id === Number(o.id));
+      if (!take) { send(res, 404, { error: 'Esa toma ya no existe.' }); return true; }
+      if (p === '/api/clip/select') showTake(take);
+      else {
+        fs.rmSync(take.path, { force: true });
+        clip.takes = clip.takes.filter((t) => t !== take);
+        saveTakes();
+        if (clip.final === take) { clip.final = null; clip.publish = null; clip.stage = 'idle'; clip.message = ''; }
+      }
+      send(res, 200, { ok: true }); return true;
     }
     if (m === 'POST' && p === '/api/clip/publish') {
       if (!clip.final) { send(res, 400, { error: 'Primero graba un clip.' }); return true; }

@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// La herramienta de captura: mini barra como la de Mayús+Cmd+5, zona sobre la pantalla,
 /// cuenta atrás, grabación con su pastilla de «Parar», y entrega del clip al panel para publicarlo.
@@ -22,6 +23,7 @@ final class CaptureController: NSObject {
     private var startedAt = Date()
     private var watch: Timer?
     private var layout = Prefs.layout
+    private var memeUsed = ""
 
     // MARK: entrada
 
@@ -375,12 +377,15 @@ final class CaptureController: NSObject {
             i.target = self; i.state = on ? .on : .off; i.representedObject = obj
         }
         header("Cámara")
+        let meme = Prefs.meme
         item("Sin cámara", #selector(pickCamera(_:)), !Prefs.camOn, "")
         for c in Recorder.cameras() {
             let id = c["id"] as? String ?? ""
-            let selected = Prefs.camOn && (Prefs.camID == id || (Prefs.camID.isEmpty && id == (Recorder.cameras().first?["id"] as? String)))
+            let selected = Prefs.camOn && meme.isEmpty && (Prefs.camID == id || (Prefs.camID.isEmpty && id == (Recorder.cameras().first?["id"] as? String)))
             item(c["name"] as? String ?? "Cámara", #selector(pickCamera(_:)), selected, id)
         }
+        if !meme.isEmpty { item("Meme: \((meme as NSString).lastPathComponent)", #selector(useMeme), Prefs.camOn) }
+        item("Meme en vez de cámara: elegir archivo…", #selector(chooseMeme))
         if layout == "esquina" {
             m.addItem(.separator())
             header("Esquina de la cámara")
@@ -409,9 +414,39 @@ final class CaptureController: NSObject {
     @objc private func pickCamera(_ i: NSMenuItem) {
         let id = i.representedObject as? String ?? ""
         Prefs.camOn = !id.isEmpty
+        Prefs.meme = ""
         if !id.isEmpty { Prefs.camID = id }
         for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refitKeepingWidth() }
     }
+    @objc private func useMeme() { Prefs.camOn = true }
+
+    @objc private func chooseMeme() {
+        let p = NSOpenPanel()
+        p.message = "Elige la foto, el GIF o el vídeo que saldrá en el hueco de la cámara"
+        p.prompt = "Usar"
+        p.allowedContentTypes = [.png, .jpeg, .gif, .mpeg4Movie, .quickTimeMovie]
+        p.level = .popUpMenu
+        activateApp()
+        overlays.forEach { $0.window.orderOut(nil) }
+        toolbar?.orderOut(nil)
+        preview.window?.orderOut(nil)
+        let answer = p.runModal()
+        preview.window?.orderFrontRegardless()
+        overlays.forEach { $0.window.orderFrontRegardless() }
+        toolbar?.orderFrontRegardless()
+        overlays.first { $0.view.selection != nil }?.window.makeKey()
+        guard answer == .OK, let url = p.url else { return }
+        Prefs.meme = url.path
+        Prefs.camOn = true
+        // En «solo pantalla» no habría dónde ponerlo.
+        if layout == "pantalla" {
+            layout = "esquina"
+            Prefs.layout = layout
+            refreshLayoutButtons()
+        }
+        for o in overlays { o.view.aspect = CGFloat(Prefs.aspect(for: layout)); o.view.refitKeepingWidth() }
+    }
+
     @objc private func pickCorner(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "ad", forKey: "corner") }
     @objc private func pickAudio(_ i: NSMenuItem) { Prefs.d.set(i.representedObject as? String ?? "master", forKey: "audio") }
     @objc private func toggleCountdown() { Prefs.d.set(!Prefs.countdown, forKey: "countdown") }
@@ -455,7 +490,9 @@ final class CaptureController: NSObject {
         }
         focusAbleton()
         await frame.show(around: zone, countdown: Prefs.countdown ? 3 : 0)
-        let camOn = layout != "pantalla" && Prefs.camOn
+        let overlayOn = layout != "pantalla" && Prefs.camOn
+        memeUsed = overlayOn ? Prefs.meme : ""
+        let camOn = overlayOn && memeUsed.isEmpty
         do {
             try await Server.post("api/clip/start", ["audio": Prefs.audio])
             try await recorder.start(displayID: display, crop: crop, scale: scale, camera: camOn, cameraID: Prefs.camID)
@@ -544,6 +581,14 @@ final class CaptureController: NSObject {
             try await Server.post("api/clip/local", ["kind": "screen", "path": screen["path"] ?? "", "start": screen["start"] ?? 0])
             if let cam = r["cam"] as? [String: Any] {
                 try await Server.post("api/clip/local", ["kind": "cam", "path": cam["path"] ?? "", "start": cam["start"] ?? 0])
+            }
+            if !memeUsed.isEmpty {
+                // Se pasa una copia temporal, como la pantalla y la cámara.
+                let src = URL(fileURLWithPath: memeUsed)
+                let copy = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("uploadit-meme-\(Int(Recorder.now())).\(src.pathExtension.lowercased())")
+                try FileManager.default.copyItem(at: src, to: copy)
+                try await Server.post("api/clip/local", ["kind": "meme", "path": copy.path, "start": 0])
             }
             let out = Prefs.outSize
             try await Server.post("api/clip/render", ["crop": ["x": 0, "y": 0, "w": 1, "h": 1], "layout": layout,

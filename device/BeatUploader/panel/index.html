@@ -167,7 +167,7 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="modes"><a class="on" href="/">Vídeo largo</a><a href="/clip">Clip vertical</a><button class="inst" id="install" hidden>Instalar como app</button><button class="inst" id="newclip" hidden>Nuevo clip</button></nav>
+  <nav class="modes"><a class="on" href="/">Vídeo largo</a><a href="/clip">Clip vertical</a><button class="inst" id="newclip" hidden>Nuevo clip</button></nav>
   <div class="modal">
     <div class="head">
       <h1 id="hTitle">Subir beat</h1>
@@ -246,7 +246,7 @@ function renderHead() {
   const c = $('#chanBtn');
   if (srv.channel) {
     c.hidden = false;
-    c.innerHTML = (srv.channel.thumb ? `<img src="${esc(srv.channel.thumb)}" alt="">` : `<span class="av">${esc(srv.channel.title[0] || '?')}</span>`) + `<span>${esc(srv.channel.title)}</span>`;
+    c.innerHTML = (srv.channel.thumb ? `<img src="${esc(srv.channel.thumb)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=av>${esc((srv.channel.title[0] || '?').replace(/[^\p{L}\p{N}]/gu, '?'))}</span>'">` : `<span class="av">${esc(srv.channel.title[0] || '?')}</span>`) + `<span>${esc(srv.channel.title)}</span>`;
   } else c.hidden = true;
 }
 
@@ -542,7 +542,6 @@ poll(true);
 setInterval(poll, 800);
 </script>
 <script>
-// Instalar el panel como app (ventana propia e icono en el Dock)
 // Botón «Nuevo clip»: solo dentro de la app.
 (() => {
   const nb = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit;
@@ -550,13 +549,6 @@ setInterval(poll, 800);
   if (!nb) return;
   b.hidden = false;
   b.onclick = () => nb.postMessage({ cmd: 'capture' });
-})();
-(() => {
-  const btn = document.getElementById('install'); let ev = null;
-  const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches;
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ev = e; if (!standalone) btn.hidden = false; });
-  addEventListener('appinstalled', () => { btn.hidden = true; });
-  btn.onclick = async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; btn.hidden = true; };
 })();
 </script>
 </body>

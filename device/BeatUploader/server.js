@@ -110,7 +110,13 @@ function clientCreds() {
   const k = c.installed || c.web || c;
   return k.client_id && k.client_secret ? { id: k.client_id, secret: k.client_secret } : null;
 }
-let oauthState = null;
+let oauthState = null, authFromApp = false;
+// Tras autorizar en el navegador desde la app: aviso corto y la app vuelve delante sola.
+function backToApp(res, title, text) {
+  const e = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  if (process.platform === 'darwin') exec('open "uploadit://panel"');
+  send(res, 200, `<!doctype html><html lang="es"><meta charset="utf-8"><title>Upload-it</title><style>html,body{margin:0;height:100%;background:#0f0f0f;color:#f1f1f1;font:15px -apple-system,system-ui,sans-serif}body{display:grid;place-content:center;text-align:center;padding:24px}h1{font-size:24px;margin:0 0 8px}p{color:#aaa;margin:0}</style><h1>${e(title)}</h1><p>${e(text)}</p></html>`, 'text/html; charset=utf-8');
+}
 function authUrl() {
   const c = clientCreds();
   oauthState = crypto.randomBytes(12).toString('hex');
@@ -151,11 +157,27 @@ async function yt(method, pathAndQuery, body) {
   if (r.status >= 300) throw new Error(apiError(r));
   return r.json;
 }
+// La foto del canal se baja aquí: pedida desde la página local, Google a veces la rechaza.
+function asDataUrl(url) {
+  return new Promise((resolve) => {
+    const req = https.get(url, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const type = String(res.headers['content-type'] || '').split(';')[0];
+        resolve(res.statusCode === 200 && /^image\/[\w.+-]+$/.test(type) ? `data:${type};base64,${Buffer.concat(chunks).toString('base64')}` : '');
+      });
+      res.on('error', () => resolve(''));
+    });
+    req.on('error', () => resolve(''));
+    req.setTimeout(6000, () => req.destroy());
+  });
+}
 async function loadChannel() {
   try {
     const r = await yt('GET', 'channels?part=snippet&mine=true');
     const ch = r.items && r.items[0];
-    state.channel = ch ? { title: ch.snippet.title, thumb: ch.snippet.thumbnails.default.url } : { title: 'Canal sin nombre', thumb: '' };
+    state.channel = ch ? { title: ch.snippet.title, thumb: await asDataUrl(ch.snippet.thumbnails.default.url) } : { title: 'Canal sin nombre', thumb: '' };
   } catch (e) { state.channel = null; log('Canal:', e.message); }
 }
 
@@ -316,6 +338,9 @@ const server = http.createServer(async (req, res) => {
   // Solo acepta peticiones del propio ordenador.
   const host = (req.headers.host || '').split(':')[0];
   if (!['localhost', '127.0.0.1'].includes(host)) return send(res, 403, { error: 'host' });
+  // Y ninguna otra web puede mandarle órdenes (subir, publicar, borrar).
+  const origin = req.headers.origin;
+  if (!['GET', 'HEAD'].includes(req.method) && origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return send(res, 403, { error: 'origen' });
   const u = new URL(req.url, `http://localhost:${PORT}`);
   const p = u.pathname;
   try {
@@ -384,6 +409,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && p === '/auth') {
       if (!clientCreds()) return send(res, 400, 'Primero añade el archivo client_secret.json', 'text/plain; charset=utf-8');
+      authFromApp = u.searchParams.get('from') === 'app';
       res.writeHead(302, { Location: authUrl() }); return res.end();
     }
     if (req.method === 'GET' && p === '/oauth2callback') {
@@ -391,6 +417,7 @@ const server = http.createServer(async (req, res) => {
       if (!oauthState || u.searchParams.get('state') !== oauthState) throw new Error('La sesión de conexión no coincide. Vuelve a intentarlo.');
       await exchangeCode(u.searchParams.get('code'));
       await loadChannel();
+      if (authFromApp) return backToApp(res, 'Canal conectado', 'Ya estás en Upload-it. Puedes cerrar esta pestaña.');
       res.writeHead(302, { Location: '/?conectado=1' }); return res.end();
     }
     if (req.method === 'POST' && p === '/api/logout') {
@@ -418,6 +445,7 @@ const server = http.createServer(async (req, res) => {
     send(res, 404, { error: 'No encontrado' });
   } catch (e) {
     log('Panel:', e.message);
+    if (p === '/oauth2callback' && authFromApp) return backToApp(res, 'No se pudo conectar', e.message);
     if (p === '/oauth2callback') { res.writeHead(302, { Location: '/?error=' + encodeURIComponent(e.message) }); return res.end(); }
     send(res, 500, { error: e.message });
   }

@@ -114,6 +114,11 @@
 
   .take{display:flex;justify-content:space-between;align-items:center}
   .take b{font-size:20px}
+  .acts3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
+  .takes{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:var(--raised);border:1px solid var(--line-soft);border-radius:8px;padding:6px 10px;font-size:12px}
+  .chip span{color:var(--muted);margin-left:6px;font-family:"Roboto Mono",monospace}
+  .chip.on{border:2px solid var(--accent);padding:5px 9px}
   .take span{color:var(--muted);font:500 13px "Roboto Mono",monospace;margin-left:6px}
   .dests{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .dest{position:relative;text-align:left;background:var(--raised);border:1px solid var(--line-soft);border-radius:10px;padding:11px 12px;min-height:66px}
@@ -161,7 +166,7 @@
 </head>
 <body>
 <div class="wrap">
-  <nav class="modes"><a href="/">Vídeo largo</a><a class="on" href="/clip">Clip vertical</a><button class="inst" id="install" hidden>Instalar como app</button><button class="inst" id="newclip" hidden>Nuevo clip</button></nav>
+  <nav class="modes"><a href="/">Vídeo largo</a><a class="on" href="/clip">Clip vertical</a><button class="inst" id="newclip" hidden>Nuevo clip</button></nav>
   <div class="modal">
     <div class="head">
       <h1 id="title">Clip vertical</h1>
@@ -256,7 +261,7 @@ async function pickScreen() {
 }
 async function startCam() {
   stopCam();
-  if (!S.camOn || S.layout === 'pantalla') return;
+  if (window.NATIVE || !S.camOn || S.layout === 'pantalla') return;
   try {
     cam = await navigator.mediaDevices.getUserMedia({ video: { deviceId: S.camId ? { exact: S.camId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: false });
     camV.srcObject = cam; camV.play().catch(() => {});
@@ -448,7 +453,7 @@ function renderStage() {
   const st = $('#stage');
   if (mode === 'review' && srv.final) {
     if (!$('#final') || $('#final').dataset.v != srv.final.v)
-      st.innerHTML = `<div class="review"><video id="final" data-v="${srv.final.v}" src="/api/clip/video?v=${srv.final.v}" controls playsinline></video></div>`;
+      st.innerHTML = `<div class="review"><video id="final" data-v="${srv.final.v}" src="/api/clip/video?v=${srv.final.v}" controls autoplay playsinline></video></div>`;
     return;
   }
   if (!display) {
@@ -527,10 +532,28 @@ function setupHTML() {
     ${S.audio === 'master' ? `<p class="note ${master ? '' : 'warn'}">${master ? 'El sonido sale limpio del Master de Ableton, sin ruido de la sala.' : 'Abre Ableton con Upload-it en el Master para grabar su sonido.'}</p>` : ''}
   </div>
   <div class="row"><p class="lbl" style="margin:0">Cuenta atrás de 3 s</p>${sw('cdOn', S.countdown, rec)}</div>
+  ${mode === 'setup' ? takesHTML() : ''}
   <div class="go">
     ${mode === 'recording' ? `<button class="btn" id="cancel" style="width:100%">Descartar toma</button>`
       : `<button class="rec" id="go" ${mode !== 'setup' || (S.audio === 'master' && !master) ? 'disabled' : ''}>${display ? 'Grabar' : window.NATIVE ? 'Seleccionar zona' : 'Elegir pantalla'}</button>`}
   </div>`;
+}
+
+function takesHTML() {
+  const list = srv.takes || [];
+  if (!list.length) return '';
+  return `<div><p class="lbl">Tus tomas</p><div class="takes">${list.map((t) => `<button class="chip ${srv.final && srv.final.id === t.id ? 'on' : ''}" data-t="${t.id}">Toma ${t.n}<span>${fmt(t.duration)}</span></button>`).join('')}</div></div>`;
+}
+const post = (p, body) => api(p, { method: 'POST', body: JSON.stringify(body || {}) });
+async function selectTake(id) {
+  try { await post('/api/clip/select', { id }); mode = 'review'; await poll(true); renderStage(); renderSide(); }
+  catch (e) { toast(e.message); }
+}
+function bindTakes() { $('#side').querySelectorAll('[data-t]').forEach((b) => b.onclick = () => selectTake(Number(b.dataset.t))); }
+// Volver a grabar: en la app sale directamente la mini barra.
+async function toRecord() {
+  mode = 'setup'; await poll(); renderStage(); renderSide();
+  if (window.NATIVE) window.webkit.messageHandlers.uploadit.postMessage({ cmd: 'capture' });
 }
 
 const DEST = {
@@ -549,8 +572,13 @@ function reviewHTML() {
       ${t.stage === 'running' ? `<div class="bar"><i style="width:${Math.round(t.progress * 100)}%"></i></div>` : ''}
       <div class="m">${esc(t.message)}${t.url ? ` · <a href="${esc(t.url)}" target="_blank">Abrir</a>` : ''}</div></div>`).join('') : '';
   return `
-  <div class="take"><div><b>Buena toma</b><span>${fmt(srv.final.duration)}</span></div>
-    <button class="btn" id="again" ${running ? 'disabled' : ''}>Grabar otra vez</button></div>
+  <div class="take"><div><b>Toma ${srv.final.n}</b><span>${fmt(srv.final.duration)}</span></div></div>
+  <div class="acts3">
+    <button class="btn" id="del" ${running ? 'disabled' : ''}>Borrar</button>
+    <button class="btn" id="redo" ${running ? 'disabled' : ''}>Repetir</button>
+    <button class="btn white" id="again" ${running ? 'disabled' : ''}>Grabar otro</button>
+  </div>
+  ${(srv.takes || []).length > 1 ? takesHTML() : ''}
   ${pub ? `<div><p class="lbl">Publicación</p><div class="progress">${rows}</div></div>` : ''}
   ${!running ? `
   <div><p class="lbl">Dónde va</p><div class="dests">${Object.entries(DEST).map(([k, d]) => {
@@ -576,6 +604,7 @@ function renderSide() {
 }
 function bindSetup() {
   const side = $('#side');
+  bindTakes();
   side.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { S.layout = b.dataset.l; if (display) fitCrop(); save(); startCam(); renderStage(); renderSide(); });
   side.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { S.corner = b.dataset.c; save(); renderSide(); });
   side.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => { S.audio = b.dataset.a; save(); renderSide(); });
@@ -596,7 +625,21 @@ function bindReview() {
   const cap = $('#cap'); if (cap) cap.oninput = () => { S.caption = cap.value; save(); };
   const pr = $('#priv'); if (pr) pr.onchange = () => { S.privacy = pr.value; save(); };
   const fd = $('#feed'); if (fd) fd.onchange = () => { S.shareToFeed = fd.checked; save(); };
-  const ag = $('#again'); if (ag) ag.onclick = async () => { await api('/api/clip/reset', { method: 'POST' }).catch((e) => toast(e.message)); mode = 'setup'; await poll(); renderStage(); renderSide(); };
+  bindTakes();
+  const ag = $('#again'); if (ag) ag.onclick = async () => { try { await post('/api/clip/reset'); await toRecord(); } catch (e) { toast(e.message); } };
+  const del = $('#del'); if (del) del.onclick = async () => {
+    if (!confirm(`¿Borrar la toma ${srv.final.n}? No se puede deshacer.`)) return;
+    try {
+      const id = srv.final.id, rest = (srv.takes || []).filter((t) => t.id !== id);
+      await post('/api/clip/delete', { id });
+      if (rest.length) await selectTake(rest[rest.length - 1].id);
+      else { mode = 'setup'; await poll(true); renderStage(); renderSide(); }
+    } catch (e) { toast(e.message); }
+  };
+  const redo = $('#redo'); if (redo) redo.onclick = async () => {
+    if (!confirm(`La toma ${srv.final.n} se borra y grabas otra. ¿Seguir?`)) return;
+    try { await post('/api/clip/delete', { id: srv.final.id }); await toRecord(); } catch (e) { toast(e.message); }
+  };
   const po = $('#post'); if (po) po.onclick = async () => {
     try { await api('/api/clip/publish', { method: 'POST', body: JSON.stringify({ targets: activeTargets(), caption: S.caption, privacy: S.privacy, shareToFeed: S.shareToFeed }) }); await poll(true); }
     catch (e) { toast(e.message); }
@@ -643,7 +686,10 @@ async function poll(force) {
     if (srv.stage === 'error') { toast(srv.message); mode = 'setup'; renderStage(); renderSide(); }
   }
   if (srv.stage === 'ready' && srv.final && mode !== 'review' && mode !== 'recording' && mode !== 'countdown') { mode = 'review'; renderStage(); renderSide(); return; }
-  const key = JSON.stringify([srv.inAbleton, srv.youtube, srv.instagram, srv.publish, srv.final && srv.final.v]);
+  // Si empiezas otro clip (o cambia la toma) estando en la vista previa, se actualiza.
+  if (mode === 'review' && !srv.final) { mode = 'setup'; renderStage(); renderSide(); }
+  else if (mode === 'review' && $('#final') && $('#final').dataset.v != srv.final.v) { renderStage(); renderSide(); }
+  const key = JSON.stringify([srv.inAbleton, srv.youtube, srv.instagram, srv.publish, srv.final && srv.final.v, srv.takes]);
   if (force || key !== lastKey) { lastKey = key; if (mode === 'review' || mode === 'setup') { if (!(document.activeElement && document.activeElement.id === 'cap')) renderSide(); } }
 }
 window.addEventListener('resize', placeSel);
@@ -676,11 +722,11 @@ if (window.NATIVE) (() => {
       st.innerHTML = `<div class="empty"><h2>Grabando…</h2><p>Pulsa «Parar» en la pastilla de abajo o en el dispositivo de Ableton.</p></div>`;
       return;
     }
-    if ($('#cap')) return;
+    if ($('#gr')) return;
     st.innerHTML = `<div class="empty"><h2>Graba un clip</h2>
       <p>Pulsa «Grabar clip» o ${esc(prefs.shortcut || '⇧⌘6')} desde cualquier sitio. Ajusta la zona sobre Ableton en la mini barra, como en las capturas del Mac.</p>
-      <div><button class="btn white" id="cap">Grabar clip</button></div></div>`;
-    $('#cap').onclick = () => nat('capture').catch((e) => toast(msg(e)));
+      <div><button class="btn white" id="gr">Grabar clip</button></div></div>`;
+    $('#gr').onclick = () => nat('capture').catch((e) => toast(msg(e)));
   };
 
   renderSide = function () {
@@ -689,12 +735,14 @@ if (window.NATIVE) (() => {
     $('#side').innerHTML = `<div><p class="lbl">Ajustes del clip</p>
       <div class="prow"><div class="top"><b>Formato</b><span>${esc(prefs.layoutName || '')}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Tamaño</b><span>${esc(prefs.format || '9:16')} · ${esc(prefs.size || '1080 × 1920')}</span></div></div>
-      <div class="prow" style="margin-top:8px"><div class="top"><b>Cámara</b><span>${prefs.camOn ? 'Sí' : 'No'}</span></div></div>
+      <div class="prow" style="margin-top:8px"><div class="top"><b>Cámara</b><span>${prefs.camOn ? (prefs.meme ? 'Meme' : 'Sí') : 'No'}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Sonido</b><span>${audio}</span></div></div>
       <div class="prow" style="margin-top:8px"><div class="top"><b>Cuenta atrás</b><span>${prefs.countdown ? '3 s' : 'No'}</span></div></div>
       <p class="note">También los cambias en «Opciones» de la mini barra.</p></div>
+      ${takesHTML()}
       <div class="go"><button class="btn" id="aj" style="width:100%">Abrir ajustes</button></div>`;
     $('#aj').onclick = () => nat('openSettings');
+    bindTakes();
   };
 
   async function refresh() {
@@ -707,7 +755,6 @@ if (window.NATIVE) (() => {
 })();
 </script>
 <script>
-// Instalar el panel como app (ventana propia e icono en el Dock)
 // Botón «Nuevo clip»: solo dentro de la app.
 (() => {
   const nb = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uploadit;
@@ -715,13 +762,6 @@ if (window.NATIVE) (() => {
   if (!nb) return;
   b.hidden = false;
   b.onclick = () => nb.postMessage({ cmd: 'capture' });
-})();
-(() => {
-  const btn = document.getElementById('install'); let ev = null;
-  const standalone = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches;
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); ev = e; if (!standalone) btn.hidden = false; });
-  addEventListener('appinstalled', () => { btn.hidden = true; });
-  btn.onclick = async () => { if (!ev) return; ev.prompt(); await ev.userChoice; ev = null; btn.hidden = true; };
 })();
 </script>
 </body>

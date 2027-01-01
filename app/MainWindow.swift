@@ -107,7 +107,11 @@ final class MainWindowController: NSWindowController, WKNavigationDelegate, WKUI
             decisionHandler(.cancel)
             // Si Ableton ya no está, se enseña «Abre Ableton» en vez de una página de error en el navegador.
             Task { @MainActor in
-                if await Server.base() != nil { NSWorkspace.shared.open(url) }
+                if await Server.base() != nil {
+                    var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+                    parts?.queryItems = [URLQueryItem(name: "from", value: "app")]
+                    NSWorkspace.shared.open(parts?.url ?? url)
+                }
                 else { self.base = nil; self.pending = ""; self.connect() }
             }
             return
